@@ -28,21 +28,21 @@
     --radius:28px;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;padding:0;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+  html,body{margin:0;padding:0;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;height:100%;overflow:hidden;overscroll-behavior:none}
   html{background:#cfdff0}
-  body{background-color:#dfe8f2;background-image:radial-gradient(680px 460px at 10% -4%, rgba(96,150,222,.72), rgba(96,150,222,0) 68%),radial-gradient(560px 420px at 98% 26%, rgba(255,196,48,.42), rgba(255,196,48,0) 70%),radial-gradient(820px 560px at 46% 110%, rgba(96,178,152,.55), rgba(96,178,152,0) 70%),radial-gradient(500px 380px at 88% 88%, rgba(140,170,235,.45), rgba(140,170,235,0) 70%),linear-gradient(168deg,#c9dcf1 0%,#dde9f5 32%,#e9efe2 58%,#f8e9bf 100%);background-attachment:fixed;min-height:100dvh}
+  body{background-color:#dfe8f2;background-image:radial-gradient(680px 460px at 10% -4%, rgba(96,150,222,.72), rgba(96,150,222,0) 68%),radial-gradient(560px 420px at 98% 26%, rgba(255,196,48,.42), rgba(255,196,48,0) 70%),radial-gradient(820px 560px at 46% 110%, rgba(96,178,152,.55), rgba(96,178,152,0) 70%),radial-gradient(500px 380px at 88% 88%, rgba(140,170,235,.45), rgba(140,170,235,0) 70%),linear-gradient(168deg,#c9dcf1 0%,#dde9f5 32%,#e9efe2 58%,#f8e9bf 100%);background-attachment:fixed;min-height:100dvh;position:fixed;inset:0;width:100%}
   button{font-family:inherit;border:0;background:none;cursor:pointer;color:inherit}
   input,textarea,select{font-family:inherit;font-size:16px;color:var(--ink)}
   input::placeholder,textarea::placeholder{color:#9aa0a6}
   svg{display:block}
   [hidden]{display:none!important}
-  .view{display:none;min-height:100dvh}
-  .view.active{display:block}
+  .view{display:none;height:100dvh}
+  .view.active{display:block;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
   #view-list{position:relative}
   #view-list.active{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 
   /* ---------- LIST ---------- */
-  .list-wrap{max-width:680px;margin:0 auto;padding:14px 14px 128px;position:relative;flex:1;width:100%;overflow-y:auto}
+  .list-wrap{max-width:680px;margin:0 auto;padding:14px 14px 128px;position:relative;flex:1;width:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
   .toprow{display:flex;align-items:center;gap:8px;margin-bottom:14px}
   .icon-btn{width:48px;height:48px;flex:0 0 48px;border-radius:50%;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);box-shadow:var(--shadow);display:flex;align-items:center;justify-content:center}
   .icon-btn.small{width:44px;height:44px;flex-basis:44px}
@@ -326,8 +326,8 @@
   @media (min-width:900px){
     .list-wrap,.sub-wrap{max-width:none;padding-left:30px;padding-right:30px}
     .bottom-bar{max-width:none;padding-left:30px;padding-right:30px}
-    html,body,.list-wrap,.acct-drop,.drawer,.viewer-card{scrollbar-width:none}
-    html::-webkit-scrollbar,body::-webkit-scrollbar,.list-wrap::-webkit-scrollbar,.acct-drop::-webkit-scrollbar,.drawer::-webkit-scrollbar,.viewer-card::-webkit-scrollbar{display:none}
+    html,body,.view,.list-wrap,.acct-drop,.drawer,.viewer-card{scrollbar-width:none}
+    html::-webkit-scrollbar,body::-webkit-scrollbar,.view::-webkit-scrollbar,.list-wrap::-webkit-scrollbar,.acct-drop::-webkit-scrollbar,.drawer::-webkit-scrollbar,.viewer-card::-webkit-scrollbar{display:none}
   }
   @media (max-width:480px){
     .attach-rail{gap:10px}
@@ -681,7 +681,9 @@ function msgAcct(m){ return m.acct||currentAccountId; }
 function show(view){
   var views = document.querySelectorAll('.view');
   for(var i=0;i<views.length;i++) views[i].classList.remove('active');
-  document.getElementById('view-'+view).classList.add('active');
+  var el=document.getElementById('view-'+view);
+  el.classList.add('active');
+  el.scrollTop=0;
   window.scrollTo(0,0);
 }
 var toastTimer = null;
