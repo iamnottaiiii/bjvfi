@@ -348,7 +348,7 @@
    password links, avatar pictures, and the translucent Undo bar the
    user ordered for live (the preview's toast stays solid). */
 .ava{position:relative;overflow:hidden}
-.ava img.avpic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.ava img.avpic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;background:#fff}
 .sel-pill{flex:0 0 auto;height:48px;padding:0 18px;border-radius:999px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);box-shadow:var(--shadow);font-size:15px;font-weight:600;display:flex;align-items:center}
 .sel-pill.on{background:rgba(255,210,77,.35)}
 .sel-bar{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);z-index:72;display:flex;align-items:center;gap:6px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:999px;box-shadow:var(--shadow-lg);padding:8px 10px;max-width:94vw;flex-wrap:wrap;justify-content:center}
@@ -728,8 +728,26 @@ function applyAvatar(email,url){
   document.querySelectorAll('[data-avemail]').forEach(function(elm){
     if(elm.dataset.avemail!==email) return;
     var img=elm.querySelector('img.avpic');
-    if(!img){img=document.createElement('img'); img.className='avpic'; img.alt=''; elm.appendChild(img);}
-    img.src=url;
+    if(!img){
+      img=document.createElement('img'); img.className='avpic'; img.alt='';
+      img.addEventListener('load',function(){
+        if(!img.naturalWidth) return;
+        /* the photo is really on screen: take the initials out from
+           behind it, so nothing shows through a transparent logo */
+        var t='';
+        Array.prototype.slice.call(elm.childNodes).forEach(function(n){
+          if(n.nodeType===3){ t+=n.textContent; elm.removeChild(n); }
+        });
+        if(t) elm.dataset.avinitial=t;
+      });
+      img.addEventListener('error',function(){
+        /* no usable photo after all: put the initials avatar back */
+        if(img.parentNode) img.parentNode.removeChild(img);
+        if(elm.dataset.avinitial&&!elm.textContent) elm.textContent=elm.dataset.avinitial;
+      });
+      elm.appendChild(img);
+    }
+    if(img.getAttribute('src')!==url) img.src=url;
   });
 }
 function probeImg(url){
