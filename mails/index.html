@@ -1481,7 +1481,7 @@ function render(){
     return '<div class="swipe-wrap" data-id="'+m.id+'">'
       +'<div class="swipe-bg swipe-bg--toggle" aria-hidden="true"><span>'+toggleLabel+'</span></div>'
       +'<div class="swipe-bg swipe-bg--delete" aria-hidden="true"><span>'+deleteLabel+'</span></div>'
-      +'<button class="row'+(m.unread?' unread':'')+(picked?' picked':'')+'" data-id="'+m.id+'">'
+      +'<button class="row'+(m.unread?' unread':'')+(picked?' picked':'')+'" data-id="'+m.id+'" data-uid="'+esc(m.uid==null?'':String(m.uid))+'">'
       +'<span class="row-line" aria-hidden="true"></span>'
       +(selectMode?'<span class="sel-check'+(picked?' on':'')+'">'+(picked?checkSvg:'')+'</span>':'')
       +'<span class="ava-wrap"><span class="ava" style="background:'+m.color+'"'+(p.email?' data-avemail="'+esc(p.email)+'"':'')+'>'+esc(initial)+'</span>'
@@ -1520,8 +1520,8 @@ function render(){
       var id=parseInt(this.getAttribute('data-id'),10);
       if(selectMode){ toggleSelect(id); return; }
       if(Date.now()-lastSwipeAt<450) return;
-      var m=findMsg(id);
-      if(m && m.box==='drafts'){ openDraft(m); } else { openMessage(id); }
+      var m=findMsgForOpen(this.getAttribute('data-uid'), id);
+      if(m && m.box==='drafts'){ openDraft(m); } else if(m){ openMessage(id, m); }
     });
   }
   if(!selectMode){
@@ -1536,6 +1536,19 @@ function findMsg(id){
   var found=null;
   MESSAGES.forEach(function(x){ if(x.id===id) found=x; });
   return found;
+}
+/* Open-path lookup: a message's numeric id is parseInt(uid), which collides
+   whenever uids share leading digits (Gmail ids are hex strings, so whole
+   mailboxes parse to the same id). The row therefore also carries the real
+   uid, and opening resolves by uid inside the box on screen. Local drafts
+   have no uid and fall back to the id lookup. */
+function findMsgForOpen(uid, id){
+  if(uid){
+    var hit=null;
+    MESSAGES.forEach(function(x){ if(!hit && x.box===currentBox && String(x.uid)===uid) hit=x; });
+    if(hit) return hit;
+  }
+  return findMsg(id);
 }
 function emptyTrash(){
   var targets=MESSAGES.filter(function(m){ return m.box==='trash' && msgAcct(m)===currentAccountId && !m.local; });
@@ -1636,8 +1649,8 @@ function settleRead(m){
       .catch(function(){});
   }
 }
-function openMessage(id){
-  var m=findMsg(id);
+function openMessage(id, resolved){
+  var m=resolved||findMsg(id);
   if(!m) return;
   currentMsg=m;
   fillReader(m);
