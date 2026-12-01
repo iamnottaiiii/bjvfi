@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Send a Request</title>
+<!-- STAGING ONLY, not live. Live-ready draft of bjvfi.com/request/ for the Twilio opted in campaign.
+     Changes from the 2026-11-04 demo: demo business values removed, page starts empty unless opened
+     with ?business= and ?site=, and the exact SMS opt in checkbox from
+     ~/workspace/goals/lead-texting-status-database/files/twilio-campaign-corrected-fields.md was added.
+     Still to wire before going live: form submit must write a Custom request into the SiteDesk Editor
+     and store an opt in record (date, time, phone, form) when the box is checked. Until that wiring
+     exists, submit only shows the on page confirmation, as in the demo. -->
+<style>
+@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap");
+
+  :root{
+    --ink:#F2F2F5;
+    --muted:#F2F2F5;
+    --line:rgba(255,255,255,.18);
+    --line-strong:rgba(255,255,255,.38);
+    --field-bg:rgba(255,255,255,.06);
+    --panel-bg:rgba(0,0,0,.42);
+    --btn-bg:#F2F2F5;
+    --btn-ink:#000000;
+    --warn:#ff8a8a;
+    --gold:#d9a821;
+    --gold-ink:#eec44a;
+    --red:#e5484d;
+    --red-ink:#ff7a7e;
+    --blue:#4f8ff7;
+    --blue-ink:#8dbcff;
+    --cx:50%;
+    --cy:50%;
+  }
+  @media (prefers-color-scheme: light){
+    :root{
+      --ink:#111114;
+      --muted:#111114;
+      --line:rgba(0,0,0,.16);
+      --line-strong:rgba(0,0,0,.38);
+      --field-bg:rgba(255,255,255,.55);
+      --panel-bg:rgba(255,255,255,.45);
+      --btn-bg:#111114;
+      --btn-ink:#ffffff;
+      --warn:#b00020;
+      --gold:#8a6508;
+      --gold-ink:#8a6508;
+      --red:#b00020;
+      --red-ink:#b00020;
+      --blue:#0b4fc0;
+      --blue-ink:#0b4fc0;
+    }
+  }
+  ::selection{background:var(--gold);color:#000}
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    background:#000 radial-gradient(circle at 50% 0%, #1c1c1c 0%, #0a0a0a 55%, #000 100%);
+    color:var(--ink);
+    font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-weight:400;
+    line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  @media (prefers-color-scheme: light){
+    body{background:#e9e9e9 radial-gradient(circle at 50% 0%, #ffffff 0%, #e2e2e2 55%, #cfcfcf 100%)}
+  }
+  /* ---------- bjvfi void background ---------- */
+  .void{
+    position:fixed;inset:0;z-index:0;overflow:hidden;
+    background:#000;pointer-events:none;
+  }
+  .void::before{
+    content:"";position:absolute;inset:0;
+    background:
+      radial-gradient(circle at 12% 8%, rgba(217,168,33,.07) 0%, transparent 34%),
+      radial-gradient(circle at 88% 12%, rgba(79,143,247,.07) 0%, transparent 34%),
+      radial-gradient(circle at 84% 92%, rgba(229,72,77,.055) 0%, transparent 36%),
+      repeating-conic-gradient(from 0deg at var(--cx) var(--cy),
+        rgba(255,255,255,.008) 0deg 1deg,
+        transparent 1deg 3deg),
+      repeating-radial-gradient(circle at var(--cx) var(--cy),
+        rgba(255,255,255,.007) 0px 1px,
+        transparent 1px 6px),
+      radial-gradient(circle at var(--cx) var(--cy),
+        #000 0%,
+        #000 6%,
+        #010101 11%,
+        #050505 18%,
+        #0d0d0d 26%,
+        #161616 36%,
+        #1f1f1f 48%,
+        #262626 62%,
+        #1f1f1f 78%,
+        #0d0d0d 92%,
+        #030303 100%);
+    background-size:auto,auto,auto,auto,auto,cover;
+  }
+  .void::after{
+    content:"";position:absolute;inset:0;
+    background:
+      radial-gradient(circle at var(--cx) var(--cy),
+        transparent 0%,
+        transparent 40%,
+        rgba(0,0,0,.35) 75%,
+        rgba(0,0,0,.95) 100%);
+  }
+  @media (prefers-color-scheme: light){
+    .void{background:#fff}
+    .void::before{
+      background:
+        radial-gradient(circle at 12% 8%, rgba(217,168,33,.10) 0%, transparent 34%),
+        radial-gradient(circle at 88% 12%, rgba(11,79,192,.08) 0%, transparent 34%),
+        radial-gradient(circle at 84% 92%, rgba(176,0,32,.06) 0%, transparent 36%),
+        repeating-conic-gradient(from 0deg at var(--cx) var(--cy),
+          rgba(0,0,0,.022) 0deg 1deg,
+          transparent 1deg 3deg),
+        repeating-radial-gradient(circle at var(--cx) var(--cy),
+          rgba(0,0,0,.018) 0px 1px,
+          transparent 1px 6px),
+        radial-gradient(circle at var(--cx) var(--cy),
+          #ffffff 0%, #ffffff 6%, #fbfbfb 11%, #f2f2f2 18%, #e4e4e4 26%,
+          #d2d2d2 36%, #bcbcbc 48%, #aaaaaa 62%, #bcbcbc 78%,
+          #e4e4e4 92%, #f2f2f2 100%);
+      background-size:auto,auto,auto,auto,auto,cover;
+    }
+    .void::after{
+      background:
+        radial-gradient(circle at var(--cx) var(--cy),
+          transparent 0%, transparent 45%,
+          rgba(255,255,255,.35) 78%, rgba(255,255,255,.85) 100%);
+    }
+  }
+  .wrap{
+    position:relative;z-index:2;
+    max-width:1120px;
+    margin:0 auto;
+    padding:44px clamp(20px,5vw,72px) 56px;
+  }
+  h1{
+    font-weight:700;
+    font-size:clamp(32px,5.4vw,54px);
+    line-height:1.12;
+    letter-spacing:-.025em;
+    margin:4px 0 16px;
+    max-width:20ch;
+  }
+  .lede{font-size:16.5px;line-height:1.7;margin:0;max-width:58ch}
+  .lede strong{
+    font-weight:700;
+    text-decoration:underline;text-decoration-color:var(--gold);
+    text-decoration-thickness:2px;text-underline-offset:4px;
+  }
+  /* ---------- Flow ---------- */
+  .flow{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:28px;
+    margin:34px 0 8px;
+    padding-top:24px;
+    border-top:1px solid var(--line);
+  }
+  .step .n{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:27px;height:27px;border-radius:50%;
+    border:1.5px solid var(--ink);color:var(--ink);
+    font-size:13px;font-weight:700;margin-bottom:10px;
+  }
+  .step:nth-child(1) .n{border-color:var(--gold);color:var(--gold-ink)}
+  .step:nth-child(2) .n{border-color:var(--red);color:var(--red-ink)}
+  .step:nth-child(3) .n{border-color:var(--blue);color:var(--blue-ink)}
+  .step h2{font-size:15px;margin:0 0 5px;font-weight:700}
+  .step p{font-size:14px;line-height:1.65;margin:0;color:var(--muted)}
+  /* ---------- Layout ---------- */
+  .grid{
+    display:grid;
+    grid-template-columns:1.55fr 1fr;
+    gap:44px;
+    align-items:start;
+    margin-top:28px;
+    padding-top:28px;
+    border-top:1px solid var(--line);
+  }
+  .grid h2{
+    font-size:21px;margin:0 0 6px;font-weight:700;letter-spacing:-.015em;
+  }
+  .sub{font-size:14.5px;line-height:1.65;margin:0 0 20px;color:var(--muted)}
+  /* ---------- Form ---------- */
+  fieldset{border:0;margin:0 0 22px;padding:0}
+  legend,.label{
+    display:block;font-size:14px;font-weight:700;margin:0 0 10px;padding:0;
+  }
+  .options{display:grid;gap:4px}
+  .opt{
+    display:flex;align-items:flex-start;gap:12px;
+    padding:9px 8px;cursor:pointer;border-radius:10px;
+  }
+  .opt:hover{background:var(--field-bg)}
+  .opt input[type="radio"]{
+    flex:0 0 auto;width:20px;height:20px;margin:2px 0 0;
+    accent-color:var(--blue);cursor:pointer;
+  }
+  .opt .t{font-size:15px;font-weight:600;display:block}
+  .opt .d{font-size:13.5px;display:block;margin-top:1px;color:var(--muted)}
+  .opt .price{
+    margin-left:auto;flex:0 0 auto;font-size:13px;font-weight:700;
+    color:var(--gold-ink);white-space:nowrap;padding-top:3px;
+  }
+  .opt .price.custom{color:var(--blue-ink)}
+  .field{margin:0 0 20px}
+  .help{font-size:13.5px;line-height:1.65;margin:8px 0 0;color:var(--muted)}
+  .filled-note{font-size:13.5px;line-height:1.65;margin:8px 0 0}
+  input[type="text"],input[type="tel"],textarea{
+    width:100%;
+    font:inherit;font-size:16px;
+    color:var(--ink);
+    background:var(--field-bg);
+    border:1px solid var(--line-strong);
+    border-radius:10px;
+    padding:12px 14px;
+  }
+  textarea{min-height:120px;resize:vertical}
+  input:focus,textarea:focus{outline:2px solid var(--blue);outline-offset:1px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .consent{border:1px solid var(--line-strong);border-radius:12px;padding:14px 14px 12px;background:var(--field-bg)}
+  .consent-opt{display:flex;align-items:flex-start;gap:12px;cursor:pointer}
+  .consent-opt input[type="checkbox"]{flex:0 0 auto;width:20px;height:20px;margin:2px 0 0;accent-color:var(--gold);cursor:pointer}
+  .consent-text{font-size:14px;line-height:1.65}
+  .consent-text a{color:var(--blue-ink);text-decoration:underline;text-underline-offset:3px}
+  .err{display:none;color:var(--warn);font-weight:600;font-size:14px;margin:0 0 16px}
+  .err.show{display:block}
+  .submit{
+    width:100%;
+    appearance:none;border:0;cursor:pointer;
+    background:var(--btn-bg);color:var(--btn-ink);
+    font:inherit;font-size:15.5px;font-weight:700;
+    border-radius:999px;padding:15px 20px;min-height:52px;
+  }
+  .submit:hover{opacity:.88}
+  .submit:active{transform:translateY(1px)}
+  /* ---------- Editor preview ---------- */
+  .editor-col{
+    background:var(--panel-bg);
+    border:1px solid var(--line);
+    border-top:3px solid var(--gold);
+    border-radius:14px;
+    -webkit-backdrop-filter:blur(18px);
+    backdrop-filter:blur(18px);
+    padding:24px 22px;
+  }
+  .tag{
+    display:block;font-size:11.5px;font-weight:700;letter-spacing:.08em;
+    text-transform:uppercase;color:var(--gold-ink);margin-bottom:10px;
+  }
+  .lead .biz{font-size:16.5px;font-weight:700;margin:0 0 6px}
+  .status{
+    display:inline-flex;align-items:center;gap:7px;
+    font-size:13px;font-weight:700;
+    border:1px solid var(--line-strong);border-radius:999px;
+    padding:3px 11px 3px 9px;
+  }
+  .status::before{
+    content:"";width:8px;height:8px;border-radius:50%;
+    background:var(--gold);flex:0 0 auto;
+  }
+  .lead dl{margin:16px 0 0;display:grid;gap:11px}
+  .lead .r{display:grid;grid-template-columns:78px 1fr;gap:10px;font-size:14px}
+  .lead dt{font-weight:700}
+  .lead dd{margin:0;word-break:break-word}
+  .grab{
+    width:100%;margin-top:20px;
+    appearance:none;cursor:pointer;
+    background:transparent;color:var(--ink);
+    border:1px solid var(--ink);
+    font:inherit;font-size:14px;font-weight:600;
+    border-radius:999px;padding:12px 16px;min-height:46px;
+  }
+  .grab:hover{border-color:var(--blue);color:var(--blue-ink);text-decoration:underline;text-underline-offset:4px}
+  .grab:disabled{cursor:default;opacity:.75}
+  .grab:disabled:hover{text-decoration:none}
+  .editor-note{font-size:13.5px;line-height:1.65;margin:16px 0 0;color:var(--muted)}
+  /* ---------- Sent state ---------- */
+  .sent{display:none}
+  .sent.show{display:block}
+  .sent-mark{
+    width:52px;height:52px;border-radius:50%;
+    border:2px solid var(--gold);color:var(--gold-ink);
+    display:flex;align-items:center;justify-content:center;margin-bottom:14px;
+  }
+  .sent h2{font-size:24px;margin:0 0 8px;letter-spacing:-.015em}
+  .sent p{margin:0 0 10px;font-size:15px;line-height:1.7;max-width:52ch}
+  .again{
+    margin-top:14px;appearance:none;cursor:pointer;background:none;border:0;
+    font:inherit;font-size:14.5px;font-weight:600;color:var(--ink);
+    padding:8px 0;text-decoration:underline;text-underline-offset:3px;
+  }
+  footer{
+    margin-top:44px;padding-top:18px;border-top:1px solid var(--line);
+    font-size:13.5px;color:var(--muted);
+    display:flex;flex-wrap:wrap;gap:6px 22px;
+  }
+  footer span{display:inline-flex;align-items:center;gap:8px}
+  footer span::before{content:"";width:7px;height:7px;border-radius:50%;flex:0 0 auto}
+  footer span:nth-child(1)::before{background:var(--gold)}
+  footer span:nth-child(2)::before{background:var(--red)}
+  footer span:nth-child(3)::before{background:var(--blue)}
+  @media (max-width:820px){
+    .grid{grid-template-columns:1fr;gap:34px}
+    .flow{grid-template-columns:1fr;gap:18px}
+    .row2{grid-template-columns:1fr}
+    .wrap{padding:26px 20px 44px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{transition:none !important}
+  }
+</style>
+</head>
+<body>
+<div class="void" id="void" aria-hidden="true"></div>
+<div class="wrap">
+
+  <h1>Send us a request for your website</h1>
+  <p class="lede">Tell us what you need done and it goes straight to our building team as a <strong>custom request</strong>. A builder picks it up and does the work on your site.</p>
+
+  <div class="flow" aria-label="How it works">
+    <div class="step">
+      <span class="n">1</span>
+      <h2>You send the request</h2>
+      <p>One form, the same page for every business. No account, no password.</p>
+    </div>
+    <div class="step">
+      <span class="n">2</span>
+      <h2>It lands in the Editor</h2>
+      <p>Your request shows up with the builders as a Custom request, alongside the confirmed leads.</p>
+    </div>
+    <div class="step">
+      <span class="n">3</span>
+      <h2>A builder grabs it</h2>
+      <p>The builder opens your site, does the task, and reaches you at the number you leave.</p>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- Form -->
+    <section id="formCard" aria-label="Request form">
+      <div id="formView">
+        <h2>What do you need?</h2>
+        <p class="sub">Pick one, tell us about it, and leave your name and phone.</p>
+
+        <p class="err" id="err" role="alert"></p>
+
+        <form id="reqForm" novalidate>
+          <div class="field">
+            <label class="label" for="website">Your website</label>
+            <input type="text" id="website" name="website" value="" />
+            <p class="filled-note" id="filledNote"><strong>Filled in for you.</strong> This form came from the website for <strong id="filledBiz">your business</strong>, so its link is already here. Change it if it is not yours.</p>
+            <p class="help">You can type or paste your website link here yourself. If you do not know the link, write your business name and town in this box instead, and we will find your site on our side.</p>
+          </div>
+
+          <fieldset>
+            <legend>Type of request</legend>
+            <div class="options">
+              <label class="opt">
+                <input type="radio" name="type" value="Fix something on my website" />
+                <span>
+                  <span class="t">Fix something</span>
+                  <span class="d">Something on my website is wrong or broken.</span>
+                </span>
+              </label>
+              <label class="opt">
+                <input type="radio" name="type" value="Make an adjustment" />
+                <span>
+                  <span class="t">Make an adjustment</span>
+                  <span class="d">A change to text, photos, hours, prices, or anything on the page.</span>
+                </span>
+                <span class="price">$20</span>
+              </label>
+              <label class="opt">
+                <input type="radio" name="type" value="Bigger website" />
+                <span>
+                  <span class="t">Bigger website</span>
+                  <span class="d">More pages or a lot of new content.</span>
+                </span>
+                <span class="price custom">Custom price</span>
+              </label>
+              <label class="opt">
+                <input type="radio" name="type" value="Help with my domain" />
+                <span>
+                  <span class="t">Help with my domain</span>
+                  <span class="d">Buy my own domain name and put my website on it.</span>
+                </span>
+              </label>
+              <label class="opt">
+                <input type="radio" name="type" value="Something else" />
+                <span>
+                  <span class="t">Something else</span>
+                  <span class="d">Anything else you need for your website.</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="field">
+            <label class="label" for="business">Your business name</label>
+            <input type="text" id="business" name="business" autocomplete="organization" value="" />
+          </div>
+
+          <div class="field">
+            <label class="label" for="details">Tell us what you want</label>
+            <textarea id="details" name="details"></textarea>
+          </div>
+
+          <div class="row2">
+            <div class="field">
+              <label class="label" for="name">Your name</label>
+              <input type="text" id="name" name="name" autocomplete="name" />
+            </div>
+            <div class="field">
+              <label class="label" for="phone">Phone number</label>
+              <input type="tel" id="phone" name="phone" autocomplete="tel" />
+            </div>
+          </div>
+
+          <div class="field consent">
+            <label class="opt consent-opt" for="smsOptIn">
+              <input type="checkbox" id="smsOptIn" name="sms_opt_in" />
+              <span class="consent-text">I agree to receive marketing text messages from bjvfi (SiteDesk), operated by Business Identity LLC, at the phone number provided, about my website request and website services. Message frequency varies. Message and data rates may apply. Reply STOP to opt out. Reply HELP for help. Consent is not a condition of purchase. See our <a href="https://bjvfi.com/privacy/">Privacy Policy</a> and <a href="https://bjvfi.com/terms/">Terms and Conditions</a>.</span>
+            </label>
+            <p class="help">Optional, and never checked for you. Leave it unchecked and we will not text you. Only a checked box puts your number in the text program.</p>
+          </div>
+
+          <button class="submit" type="submit">Send request</button>
+          <p class="help">This page is public. No account and no login needed.</p>
+        </form>
+      </div>
+
+      <div class="sent" id="sentView" aria-live="polite">
+        <div class="sent-mark" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M4 12.5l5.2 5.2L20 6.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h2>Your request is in.</h2>
+        <p>It has landed in the Editor as a Custom request, the same way a confirmed lead does. A builder will grab it, open your site, and call you at the number you left.</p>
+        <p id="sentSummary"></p>
+        <button class="again" type="button" id="againBtn">Send another request</button>
+      </div>
+    </section>
+
+    <!-- Editor preview -->
+    <aside class="editor-col" aria-label="How the request appears to builders">
+      <span class="tag">In the Editor</span>
+      <h2>How the builders see it</h2>
+      <p class="sub">This is the Custom request your form creates, live as you fill it in.</p>
+
+      <div class="lead">
+        <p class="biz" id="pBiz">Your business</p>
+        <span class="status" id="pStatus">New</span>
+        <dl>
+          <div class="r"><dt>Type</dt><dd>Custom request</dd></div>
+          <div class="r"><dt>Website</dt><dd id="pSite">No website given</dd></div>
+          <div class="r"><dt>Needs</dt><dd id="pType">Not picked yet</dd></div>
+          <div class="r"><dt>Details</dt><dd id="pDetails">Nothing written yet</dd></div>
+          <div class="r"><dt>From</dt><dd id="pName">No name yet</dd></div>
+          <div class="r"><dt>Phone</dt><dd id="pPhone">No phone yet</dd></div>
+          <div class="r"><dt>Text opt in</dt><dd id="pOptIn">No, do not text</dd></div>
+        </dl>
+        <button class="grab" type="button" id="grabBtn">Grab this request</button>
+      </div>
+      <p class="editor-note">The builder who grabs it opens the website on the request, does the task, and sends the payment link when the work is done. If the request gives a business name and town instead of a link, the builder finds the site from that.</p>
+    </aside>
+  </div>
+
+  <footer>
+    <span>Your website is $27 a month.</span>
+    <span>An adjustment is $20.</span>
+    <span>A bigger website is priced to what your business needs.</span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  /* bjvfi void: the background glow follows the pointer, as on the homepage */
+  var voidEl = document.getElementById('void');
+  if(voidEl){
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(!reduce){
+      var tx = 50, ty = 50, cx = 50, cy = 50;
+      function point(x, y){
+        var r = voidEl.getBoundingClientRect();
+        tx = ((x - r.left) / r.width) * 100;
+        ty = ((y - r.top) / r.height) * 100;
+      }
+      document.addEventListener('mousemove', function(e){ point(e.clientX, e.clientY); }, {passive:true});
+      document.addEventListener('touchmove', function(e){
+        if(e.touches && e.touches[0]) point(e.touches[0].clientX, e.touches[0].clientY);
+      }, {passive:true});
+      document.addEventListener('mouseleave', function(){ tx = 50; ty = 50; });
+      (function tick(){
+        cx += (tx - cx) * 0.055;
+        cy += (ty - cy) * 0.055;
+        voidEl.style.setProperty('--cx', cx + '%');
+        voidEl.style.setProperty('--cy', cy + '%');
+        requestAnimationFrame(tick);
+      })();
+    }
+  }
+
+  var form = document.getElementById('reqForm');
+  var err = document.getElementById('err');
+  var formView = document.getElementById('formView');
+  var sentView = document.getElementById('sentView');
+  var sentSummary = document.getElementById('sentSummary');
+  var againBtn = document.getElementById('againBtn');
+
+  var website = document.getElementById('website');
+  var filledNote = document.getElementById('filledNote');
+  var filledBiz = document.getElementById('filledBiz');
+  var business = document.getElementById('business');
+  var details = document.getElementById('details');
+  var nameEl = document.getElementById('name');
+  var phone = document.getElementById('phone');
+
+  var pBiz = document.getElementById('pBiz');
+  var pSite = document.getElementById('pSite');
+  var pType = document.getElementById('pType');
+  var pDetails = document.getElementById('pDetails');
+  var pName = document.getElementById('pName');
+  var pPhone = document.getElementById('pPhone');
+  var smsOptIn = document.getElementById('smsOptIn');
+  var pOptIn = document.getElementById('pOptIn');
+  var pStatus = document.getElementById('pStatus');
+  var grabBtn = document.getElementById('grabBtn');
+
+  var grabbed = false;
+
+  /* When the form opens from a business's own website or its link, the
+     link carries that business, for example
+     ?business=Blue%20Ribbon%20Bakery&site=bjvfi.com/blue-ribbon-bakery
+     and both fields arrive filled in. */
+  var params = new URLSearchParams(window.location.search);
+  var fromLink = false;
+  if(params.get('business')){ business.value = params.get('business'); fromLink = true; }
+  if(params.get('site')){ website.value = params.get('site'); fromLink = true; }
+  if(params.get('website')){ website.value = params.get('website'); fromLink = true; }
+  /* No demo values here. The page starts empty unless the link carries a business. */
+  function syncFilledNote(){
+    if(fromLink && website.value.trim()){
+      filledBiz.textContent = business.value.trim() || 'your business';
+      filledNote.style.display = '';
+    } else {
+      filledNote.style.display = 'none';
+    }
+  }
+
+  function esc(s){
+    return s.replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function pickedType(){
+    var r = form.querySelector('input[name="type"]:checked');
+    return r ? r.value : '';
+  }
+  function setOrEmpty(el, val, emptyText){
+    el.textContent = (val && val.trim()) ? val.trim() : emptyText;
+  }
+  function sync(){
+    pBiz.textContent = business.value.trim() || 'Your business';
+    setOrEmpty(pSite, website.value, 'No website given');
+    setOrEmpty(pType, pickedType(), 'Not picked yet');
+    setOrEmpty(pDetails, details.value, 'Nothing written yet');
+    setOrEmpty(pName, nameEl.value, 'No name yet');
+    setOrEmpty(pPhone, phone.value, 'No phone yet');
+    pOptIn.textContent = smsOptIn.checked ? 'Yes, opted in to texts' : 'No, do not text';
+    syncFilledNote();
+  }
+  ['input','change'].forEach(function(evt){
+    form.addEventListener(evt, sync);
+  });
+  sync();
+
+  grabBtn.addEventListener('click', function(){
+    if(grabbed) return;
+    grabbed = true;
+    pStatus.textContent = 'Grabbed by builder';
+    grabBtn.textContent = 'Grabbed. The builder has your site open.';
+    grabBtn.disabled = true;
+  });
+
+  form.addEventListener('submit', function(e){
+    e.preventDefault();
+    var missing = [];
+    if(!website.value.trim() && !business.value.trim()) missing.push('your website, or your business name and town');
+    if(!pickedType()) missing.push('pick what you need');
+    if(!details.value.trim()) missing.push('tell us what you want');
+    if(!nameEl.value.trim()) missing.push('your name');
+    if(!phone.value.trim()) missing.push('your phone number');
+    if(missing.length){
+      err.textContent = 'Still needed: ' + missing.join(', ') + '.';
+      err.classList.add('show');
+      err.scrollIntoView({block:'nearest', behavior:'smooth'});
+      return;
+    }
+    err.classList.remove('show');
+    if(!grabbed){ pStatus.textContent = 'New'; }
+    sentSummary.innerHTML = '<strong>' + esc(pickedType()) + '</strong> for <strong>' +
+      esc(business.value.trim() || website.value.trim()) + '</strong> (' +
+      esc(website.value.trim()) + '), from ' + esc(nameEl.value.trim()) +
+      ' at ' + esc(phone.value.trim()) + '. ' +
+      (smsOptIn.checked
+        ? 'You checked the text opt in box, so you will get a confirmation text at that number.'
+        : 'You did not check the text opt in box, so we will not text you.');
+    formView.style.display = 'none';
+    sentView.classList.add('show');
+    sentView.scrollIntoView({block:'start', behavior:'smooth'});
+  });
+
+  againBtn.addEventListener('click', function(){
+    form.reset();
+    grabbed = false;
+    pStatus.textContent = 'New';
+    grabBtn.textContent = 'Grab this request';
+    grabBtn.disabled = false;
+    sentView.classList.remove('show');
+    formView.style.display = '';
+    sync();
+    window.scrollTo({top:0, behavior:'smooth'});
+  });
+})();
+</script>
+</body>
+</html>
