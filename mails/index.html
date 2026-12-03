@@ -181,13 +181,13 @@
   .reader-from{display:flex;gap:12px;align-items:center}
   .reader-from .ava{width:48px;height:48px;font-size:18px;flex:0 0 48px}
   .rf-name{font-weight:700;font-size:16px}
-  .rf-mail{font-size:13.5px;color:var(--ink2);word-break:break-all}
-  .rf-time{margin-left:auto;font-size:13px;color:var(--ink2);text-align:right;flex:0 0 auto}
+  .rf-mail{font-size:13.5px;color:var(--ink);word-break:break-all}
+  .rf-time{margin-left:auto;font-size:13px;color:var(--ink);text-align:right;flex:0 0 auto}
   .details-btn{margin-top:14px;font-size:14px;font-weight:600;color:#8a6d00;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid rgba(255,255,255,.6);border-radius:999px;padding:8px 14px}
-  .details{margin-top:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid rgba(255,255,255,.5);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.7;color:var(--ink2);word-break:break-word}
+  .details{margin-top:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid rgba(255,255,255,.5);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.7;color:var(--ink);word-break:break-word}
   .details b{color:var(--ink);font-weight:600}
   .reader-main{border-top:1px solid var(--line);margin-top:16px;padding-top:18px}
-  .reader-body{font-size:16px;line-height:1.65;color:#2f3338}
+  .reader-body{font-size:16px;line-height:1.65;color:var(--ink)}
   .reader-body p{margin:0 0 14px}
   .attach-rail{display:flex;flex-direction:row;flex-wrap:wrap;gap:12px;margin-top:18px;border-top:1px solid var(--line);padding-top:16px}
   .attach-rail[hidden]{display:none}
@@ -305,7 +305,7 @@
   html[data-theme="dark"] .group-label{color:#9aa1a9}
   html[data-theme="dark"] .subject{color:#e2e6ea}
   html[data-theme="dark"] .row:not(.unread) .sender{color:#c3c9d0}
-  html[data-theme="dark"] .reader-body{color:#d6dade}
+  html[data-theme="dark"] .reader-body{color:var(--ink)}
   html[data-theme="dark"] .dock-btn{color:#ccd2da}
   html[data-theme="dark"] .fmt-btn{color:#ccd2da}
   html[data-theme="dark"] .fmt-toggle{color:#ccd2da}
@@ -361,7 +361,7 @@
 .sel-check.on{background:var(--gold);border-color:rgba(255,255,255,.6)}
 .row.picked{background:rgba(255,210,77,.16)}
 .prev-seg{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
-.prev-date{font-size:13px;color:var(--ink2);font-weight:600;margin-bottom:8px}
+.prev-date{font-size:13px;color:var(--ink);font-weight:600;margin-bottom:8px}
 .app-pw-link{display:block;color:var(--tog);font-weight:700;font-size:14.5px;margin:0 0 10px;text-decoration:none}
 .app-pw-link[hidden]{display:none}
 .toast,.undo-toast{background:rgba(20,22,26,.55);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid rgba(255,255,255,.35)}
@@ -409,8 +409,8 @@ svg[stroke="#3c4043"],svg [stroke="#3c4043"]{stroke:#ccd2da}
 .thread-head .ava{width:40px;height:40px;font-size:15px;flex:0 0 40px}
 .th-main{flex:1;min-width:0;display:block}
 .th-name{display:block;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.th-prev{display:block;font-size:13.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
-.th-date{font-size:12.5px;color:var(--ink2);flex:0 0 auto}
+.th-prev{display:block;font-size:13.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.th-date{font-size:12.5px;color:var(--ink);flex:0 0 auto}
 .th-chev{flex:0 0 auto;color:var(--ink2);transition:transform .18s}
 .thread-head.open .th-chev{transform:rotate(180deg)}
 .thread-body{border-top:0;padding:14px 16px;font-size:15px;line-height:1.6;color:var(--ink);overflow-wrap:break-word}
@@ -914,7 +914,7 @@ function oiGet(email, threadId){
       return {
         fromName:(newest.from&&newest.from.name)||'', fromEmail:(newest.from&&newest.from.address)||'',
         toName:to0.name||'', toEmail:to0.address||'', to:toFull,
-        body:newest.text||'', html:newest.html||'',
+        body:newest.text||'', html:newest.html||'', oiId:newest.id||null, messageId:newest.messageId||'',
         prev:prev,
         attachments:(newest.attachments||[]).map(function(a){ return {name:a.filename||'attachment', type:a.contentType||'', size:a.size||0, data:null}; })
       };
@@ -931,7 +931,7 @@ function oiSend(email, payload){
      instance has attachment storage off, so the API cannot take them. */
   return oiBoxId(email).then(function(id){
     var to=(payload.to||[]).map(function(a){ return {name:'', address:a}; });
-    return oiFetch('/drafts',{method:'POST',body:{mailboxId:id, from:email, to:to, cc:[], bcc:[], subject:payload.subject||'', text:payload.body||'', html:''}})
+    return oiFetch('/drafts',{method:'POST',body:{mailboxId:id, from:email, to:to, cc:[], bcc:[], subject:payload.subject||'', text:payload.body||'', html:'', replyToMessageId:payload.replyOiId||undefined}})
       .then(function(d){ return oiFetch('/drafts/'+d.id+'/send',{method:'POST',body:{}}); });
   });
 }
@@ -1159,6 +1159,8 @@ var LISTERR = '';
 var currentBox = 'inbox';
 var currentMsg = null;
 var editingDraftId = null;
+var composeReplyOiId = null;
+var composeReplyRfc = null;
 var editingDraftLocalId = null;
 var editingServerUid = null;
 var composeAttachments = [];
@@ -1934,6 +1936,46 @@ function splitParas(text){
 function cleanBodyText(text){
   return String(text||'').split('\n').filter(function(l){ return l.trim()!=='[photo]'; }).join('\n');
 }
+/* Split a Gmail-style quoted chain out of a plain-text body. Some bodies
+   (every OpenInbox message, since that engine stores the raw text) carry
+   the whole history inside the newest message: an "On <date> <Name>
+   <address> wrote:" line followed by ">" lines, with further "On ...
+   wrote:" lines nested inside the quotes. The newest message must show
+   only its own text; the chain becomes previous-message segments, the
+   same shape the Worker already returns for IMAP and Gmail accounts. */
+function splitPlainQuote(text){
+  var lines=String(text||'').replace(/\r\n/g,'\n').split('\n');
+  var onRe=/^On .{1,220} wrote:\s*$/;
+  var cut=-1;
+  for(var i=0;i<lines.length;i++){
+    if(!onRe.test(lines[i].trim())) continue;
+    var hasQ=false;
+    for(var j=i+1;j<lines.length;j++){
+      if(/^\s*>/.test(lines[j])){ hasQ=true; break; }
+      if(lines[j].trim()) break;
+    }
+    if(hasQ){ cut=i; break; }
+  }
+  if(cut<0) return {main:String(text||''), prev:[]};
+  var dateRe=/((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+)?(?:\d{4}-\d{2}-\d{2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{4})(?:,?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|am|pm)?)?/;
+  function segDate(line){ var m=String(line||'').match(dateRe); return m?m[0].replace(/\s+/g,' ').replace(/\s+at\s+/i,' ').trim():''; }
+  var main=lines.slice(0,cut).join('\n').replace(/\n{3,}/g,'\n\n').trim();
+  var quoted=lines.slice(cut+1).map(function(l){ return l.replace(/^\s*> ?/,''); });
+  var segs=[]; var cur={date:segDate(lines[cut]), lines:[]};
+  quoted.forEach(function(l){
+    if(onRe.test(l.trim())){
+      segs.push(cur);
+      cur={date:segDate(l), lines:[]};
+      return;
+    }
+    cur.lines.push(l);
+  });
+  segs.push(cur);
+  var prev=segs.map(function(sg){
+    return {date:sg.date, text:sg.lines.join('\n').replace(/\n{3,}/g,'\n\n').trim()};
+  }).filter(function(sg){ return !!sg.text; });
+  return {main:main, prev:prev};
+}
 function stripHtml(html){
   var d=document.createElement('div');
   d.innerHTML=String(html||'');
@@ -2003,7 +2045,7 @@ function renderThreadSegs(m){
     html+='<div class="thread-sec">'
       +'<button class="thread-head" data-tsec="'+idx+'" aria-expanded="false">'
       +'<span class="ava" data-tprofile="'+idx+'" role="button" aria-label="Profile of '+esc(p.name)+'" style="background:'+m.color+'"'+(p.email?' data-avemail="'+esc(p.email)+'"':'')+'>'+esc(initial)+'</span>'
-      +'<span class="th-main"><span class="th-name">'+esc(p.name)+(s.date?' <span class="th-date-inline" style="font-weight:500;color:var(--ink2);font-size:13px;margin-left:6px">'+esc(s.date)+'</span>':'')+'</span><span class="th-prev">'+esc(prev)+'</span></span>'
+      +'<span class="th-main"><span class="th-name">'+esc(p.name)+(s.date?' <span class="th-date-inline" style="font-weight:500;color:var(--ink);font-size:13px;margin-left:6px">'+esc(s.date)+'</span>':'')+'</span><span class="th-prev">'+esc(prev)+'</span></span>'
       +'<svg class="th-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>'
       +'</button>'
       +'<div class="thread-body" data-tbody="'+idx+'" hidden></div>'
@@ -2170,9 +2212,24 @@ function openMessage(id, resolved){
       if(d.toEmail) m.toEmail=d.toEmail;
       m.toFull=d.to||'';
       var p=personOf(m); m.color=colorFor(p.email||m.email); m.snippet=p.email||m.snippet;
-      m.body=splitParas(cleanBodyText(d.body||''));
-      if(!m.body.length && d.html) m.body=splitParas(stripHtml(d.html));
+      var qSplit=splitPlainQuote(cleanBodyText(d.body||''));
+      m.body=splitParas(qSplit.main);
+      if(!m.body.length && d.html){
+        var qHtml=splitPlainQuote(stripHtml(d.html));
+        m.body=splitParas(qHtml.main);
+        if(qHtml.prev.length) qSplit=qHtml;
+      }
       m.prevSegs=(d.prev||[]).map(function(s){ return {date:s.date||'', paras:splitParas(s.text||'')}; });
+      var qSeen={};
+      m.prevSegs.forEach(function(sg){ qSeen[sg.paras.join('\n').replace(/\s+/g,' ').trim().toLowerCase()]=1; });
+      qSplit.prev.forEach(function(sg){
+        var key=(sg.text||'').replace(/\s+/g,' ').trim().toLowerCase();
+        if(key && !qSeen[key]){ m.prevSegs.push({date:sg.date||'', paras:splitParas(sg.text)}); qSeen[key]=1; }
+      });
+      m.oiId=d.oiId||null;
+      m.messageId=d.messageId||'';
+      m.references=d.references||[];
+      m.gmailThreadId=d.threadId||'';
       m.attachmentsFull=(d.attachments||[]).map(attFull);
       if(currentMsg===m) fillReader(m);
       settleRead(m);
@@ -2263,6 +2320,8 @@ function renderAttachList(){
 }
 function openCompose(prefill){
   editingDraftId = prefill && prefill.draftId ? prefill.draftId : null;
+  composeReplyOiId = prefill && prefill.replyOiId ? prefill.replyOiId : null;
+  composeReplyRfc = prefill && prefill.replyRfc ? prefill.replyRfc : null;
   editingDraftLocalId = prefill && prefill.draftLocalId ? prefill.draftLocalId : null;
   editingServerUid = prefill && prefill.draftUid ? prefill.draftUid : null;
   document.getElementById('c-from').value = acct() ? acct().email : '';
@@ -2357,6 +2416,12 @@ function buildSendPayload(){
   payload.body=parts.join('').replace(/\u00a0/g,' ').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
   if(inls.length) payload.inlineImages=inls.map(function(a,i){ return {name:a.name, type:a.type, data:a.data, cid:'photo'+i+'@bjvfi.com'}; });
   if(composeAttachments.length) payload.attachments=composeAttachments.map(function(a){ return {name:a.name, type:a.type, data:a.data}; });
+  if(composeReplyOiId) payload.replyOiId=composeReplyOiId;
+  if(composeReplyRfc){
+    if(composeReplyRfc.id) payload.inReplyTo=composeReplyRfc.id;
+    if(composeReplyRfc.refs && composeReplyRfc.refs.length) payload.references=composeReplyRfc.refs;
+    if(composeReplyRfc.gthread) payload.gmailThreadId=composeReplyRfc.gthread;
+  }
   return payload;
 }
 function readFileB64(file){
@@ -2517,7 +2582,12 @@ document.getElementById('r-reply').addEventListener('click', function(){
   if(!currentMsg.body){ toast('Still loading'); return; }
   var m=currentMsg;
   var to = m.box==='sent' ? (m.toEmail||'') : (m.email||'');
-  openCompose({to:to, subject:'Re: '+m.subject, body:(signatureText?'\n\n--\n'+signatureText:'')+'\n\nOn '+fmtWhen(m.dateRaw)+', '+m.sender+' wrote:\n'+(m.body||[]).join('\n\n')});
+  /* A reply starts clean: no quoted history under the new text (the
+     thread view already holds it). The signature, when set, is all that
+     openCompose pre-fills. The thread context rides along invisibly so
+     the send path can set real threading headers / replyToMessageId. */
+  openCompose({to:to, subject:'Re: '+m.subject, replyOiId:(m.oiId||null),
+    replyRfc:((m.messageId||m.gmailThreadId)?{id:(m.messageId||''), refs:(m.references||[]), gthread:(m.gmailThreadId||'')}:null)});
 });
 document.getElementById('r-forward').addEventListener('click', function(){
   if(!currentMsg) return;
