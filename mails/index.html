@@ -350,10 +350,12 @@
 .ava img.avpic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;background:transparent;border:0;box-shadow:none}
 .sel-pill{flex:0 0 auto;height:48px;padding:0 18px;border-radius:999px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);box-shadow:var(--shadow);font-size:15px;font-weight:600;display:flex;align-items:center}
 .sel-pill.on{background:rgba(255,210,77,.35)}
-.sel-bar{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);z-index:72;display:flex;align-items:center;gap:6px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:999px;box-shadow:var(--shadow-lg);padding:8px 10px;max-width:94vw;flex-wrap:wrap;justify-content:center}
+.sel-bar{position:fixed;left:0;right:0;margin-left:auto;margin-right:auto;width:max-content;max-width:96vw;bottom:104px;z-index:72;display:flex;align-items:center;gap:4px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:999px;box-shadow:var(--shadow-lg);padding:6px 8px;flex-wrap:nowrap;justify-content:center}
 .sel-bar[hidden]{display:none}
-.sel-bar span{font-size:14px;font-weight:700;padding:0 8px;white-space:nowrap}
-.sel-bar button{height:38px;padding:0 14px;border-radius:999px;background:var(--glass);border:1px solid var(--glass-border);font-size:14px;font-weight:600;white-space:nowrap}
+.sel-bar span{font-size:13.5px;font-weight:700;padding:0 6px;white-space:nowrap}
+.sel-bar button{height:36px;padding:0 10px;border-radius:999px;background:var(--glass);border:1px solid var(--glass-border);font-size:13.5px;font-weight:600;white-space:nowrap;flex:0 1 auto;min-width:0}
+@media (max-width:430px){.sel-bar span{font-size:12.5px;padding:0 4px}.sel-bar button{padding:0 8px;font-size:12.5px}}
+#select-btn.on{background:rgba(255,210,77,.35)}
 .sel-bar button.danger{color:var(--del)}
 .sel-check{flex:0 0 26px;width:26px;height:26px;border-radius:50%;border:2px solid var(--glass-border);display:flex;align-items:center;justify-content:center;color:#1a1d21;margin-top:13px;background:transparent}
 .sel-check.on{background:var(--gold);border-color:rgba(255,255,255,.6)}
@@ -362,7 +364,7 @@
 .prev-date{font-size:13px;color:var(--ink2);font-weight:600;margin-bottom:8px}
 .app-pw-link{display:block;color:var(--tog);font-weight:700;font-size:14.5px;margin:0 0 10px;text-decoration:none}
 .app-pw-link[hidden]{display:none}
-.undo-toast{background:rgba(20,22,26,.55);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid rgba(255,255,255,.35)}
+.toast,.undo-toast{background:rgba(20,22,26,.55);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid rgba(255,255,255,.35)}
 .sub-top{position:relative}
 .reader-menu{position:absolute;top:56px;right:0;min-width:190px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:18px;box-shadow:var(--shadow-lg);padding:6px;z-index:40}
 .reader-menu[hidden]{display:none}
@@ -379,7 +381,14 @@
 .sel-bar button{border:0 !important}
 .card-edge path{stroke:transparent !important}
 *{border-color:transparent !important}
-html[data-theme="dark"] .undo-toast{background:rgba(38,44,52,.55)}
+/* Stronger frost for the account dropdown and the left drawer (Michae,
+   2026-12-03): in light mode they read as plain transparent at the plain
+   glass fill (white 8%, blur 20px). Still see-through, never solid: light
+   fill rises to white 45% with blur 28px; dark keeps its character with
+   the white tint doubled and the same stronger blur. */
+.acct-drop,.drawer{background:rgba(255,255,255,.45);backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6)}
+html[data-theme="dark"] .acct-drop,html[data-theme="dark"] .drawer{background:rgba(255,255,255,.14);backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6)}
+html[data-theme="dark"] .toast,html[data-theme="dark"] .undo-toast{background:rgba(38,44,52,.55)}
 </style>
 </head>
 <body>
@@ -412,7 +421,8 @@ html[data-theme="dark"] .undo-toast{background:rgba(38,44,52,.55)}
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#80868b" stroke-width="2.2" stroke-linecap="round" style="flex:0 0 19px"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.5" y2="16.5"/></svg>
         <input type="search" id="search" placeholder="Search in mail" aria-label="Search in mail">
       </div>
-      <button class="sel-pill" id="select-btn" type="button" aria-label="Select messages">Select</button>
+      <button class="icon-btn" id="select-btn" type="button" aria-label="Select messages"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#3c4043" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>
+      <button class="icon-btn" id="refresh-btn" type="button" aria-label="Refresh mailbox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3c4043" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
       <button class="avatar-top" id="avatar-btn" aria-label="Accounts" aria-haspopup="true">M</button>
     </div>
 
@@ -1637,12 +1647,12 @@ var SELECTED={};
 var checkSvg='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
 function enterSelect(){
   selectMode=true; SELECTED={};
-  var b=el('select-btn'); b.textContent='Cancel'; b.classList.add('on');
+  var b=el('select-btn'); b.classList.add('on'); b.setAttribute('aria-label','Cancel selection');
   render();
 }
 function exitSelect(silent){
   selectMode=false; SELECTED={};
-  var b=el('select-btn'); if(b){ b.textContent='Select'; b.classList.remove('on'); }
+  var b=el('select-btn'); if(b){ b.classList.remove('on'); b.setAttribute('aria-label','Select messages'); }
   if(!silent) render();
 }
 function toggleSelect(id){
@@ -2165,6 +2175,7 @@ document.getElementById('google-btn').addEventListener('click', function(){
 });
 
 document.getElementById('drawer-refresh').addEventListener('click', function(){ closeDrawer(); doRefresh(null); });
+document.getElementById('refresh-btn').addEventListener('click', function(){ doRefresh(this); });
 document.getElementById('set-refresh').addEventListener('click', function(){ show('list'); doRefresh(null); });
 
 var dockBtns=document.querySelectorAll('.dock-btn');
