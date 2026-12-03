@@ -829,39 +829,54 @@ function cleanErr(e){
 
 /* ---------- OpenInbox accounts (@mails.bjvfi.com) ----------
    Addresses on mails.bjvfi.com live in OpenInbox, not in the bjvfi-mail
-   Worker. The OpenInbox API rides on this site's own origin under /api
-   (a Workers route sends bjvfi.com/api/* to the openinbox Worker) and
-   authenticates with a cookie session plus a CSRF double-submit token,
-   so there is no per-account token to store: the session entry keeps a
-   marker and the browser cookie does the work. These helpers mirror the
-   api()/apiLogin() shapes exactly, so the rest of the app never sees
-   the difference. One limit of the cookie model: only one OpenInbox
-   account can be signed in at a time; opening another one asks for its
-   password again through Add mail. */
-var OI_API='/api';
+   Worker. OpenInbox authenticates with a cookie session, and a browser
+   can hold only one of those per origin, so when the app talked to it
+   directly its accounts kept expelling each other: adding a second
+   OpenInbox account flipped the shared cookie and the first account's
+   next call failed as "session expired". The calls now go through the
+   bjvfi-mail Worker instead: at sign-in the Worker performs the
+   OpenInbox login itself and seals the session cookies into the
+   account's own token, and every later call relays through the Worker
+   with that token (POST /oi). Each OpenInbox account keeps its own
+   session, exactly like the IMAP accounts, and any number of them
+   coexist. These helpers mirror the api()/apiLogin() shapes, so the
+   rest of the app never sees the difference. Sessions saved by older
+   builds hold the marker 'oi' instead of a sealed token; those are
+   treated as expired, so each OpenInbox account signs in once more. */
 var OI_BOX={};
 var OI_USER='';
 function isOiEmail(email){ return /@mails\.bjvfi\.com$/i.test(String(email||'').trim()); }
-function oiCsrf(){
-  var m=document.cookie.match(/(?:^|;\s*)oi_csrf=([^;]*)/);
-  return m?decodeURIComponent(m[1]):'';
+function oiToken(email){
+  var s=SESSIONS[email];
+  var t=s&&s.token;
+  return (t && t!=='oi') ? t : '';
 }
-function oiFetch(path, opts){
+function oiFetch(email, path, opts){
   opts=opts||{};
   var method=opts.method||'GET';
   function attempt(n){
-    var headers={'Content-Type':'application/json'};
-    if(method!=='GET'){ var t=oiCsrf(); if(t) headers['x-csrf-token']=t; }
-    return fetch(OI_API+path,{method:method,headers:headers,credentials:'same-origin',body:opts.body?JSON.stringify(opts.body):undefined})
-      .then(function(r){
-        return r.json().catch(function(){ return {}; }).then(function(d){
-          if(r.status>=400 || (d && d.error)){
-            var msg=(d&&d.error&&(d.error.message||d.error.code))||('Request failed ('+r.status+')');
-            if(r.status===401) msg='session expired, sign in again';
-            var e=new Error(msg); e.code=(d&&d.error&&d.error.code)||('http_'+r.status); throw e;
-          }
-          return d;
-        });
+    var tok=oiToken(email);
+    if(!tok){
+      var e0=new Error('session expired, sign in again'); e0.code='oi_no_session';
+      return Promise.reject(e0);
+    }
+    var payload={token:tok, path:path, method:method};
+    if(opts.body!==undefined) payload.body=opts.body;
+    return fetch(API+'/oi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+      .then(function(r){ return r.json().catch(function(){ return {}; }); })
+      .then(function(d){
+        if(d && d.token && SESSIONS[email]){ SESSIONS[email].token=d.token; saveSessions(); }
+        if(d && d.error){
+          var e1=new Error(/session expired/i.test(d.error)?'session expired, sign in again':d.error);
+          e1.code='oi_worker'; throw e1;
+        }
+        var st=(d&&d.oiStatus)||0, data=(d&&d.data)||{};
+        if(st>=400 || data.error){
+          var msg=(data.error&&(data.error.message||data.error.code))||('Request failed ('+st+')');
+          if(st===401) msg='session expired, sign in again';
+          var e=new Error(msg); e.code=(data.error&&data.error.code)||('http_'+st); throw e;
+        }
+        return data;
       })
       .catch(function(e){
         if(e && e.code) throw e;
@@ -871,26 +886,42 @@ function oiFetch(path, opts){
   }
   return attempt(1);
 }
+function oiOwnerEmail(except){
+  var ids=Object.keys(SESSIONS||{});
+  for(var i=0;i<ids.length;i++){
+    var id=ids[i];
+    if(id!==except && isOiEmail(id) && oiRole(id)==='owner' && oiToken(id)) return id;
+  }
+  return '';
+}
+function oiExplainBadLogin(email){
+  /* OpenInbox answers a wrong password and an address that was never
+     created with the same sentence, by design. When this device holds
+     the owner's session the app can tell the two apart and say which
+     one it actually is. */
+  var owner=oiOwnerEmail(String(email).toLowerCase());
+  if(!owner) return Promise.resolve('Wrong email or password.');
+  return oiFetch(owner,'/admin/users').then(function(users){
+    var found=(users||[]).some(function(u){ return String(u.email||'').toLowerCase()===String(email).toLowerCase(); });
+    return found ? 'Wrong password for that account.' : 'That mailbox has not been created yet. New mailboxes are made with Create a mailbox while signed in as the owner.';
+  }).catch(function(){ return 'Wrong email or password.'; });
+}
 function oiLogin(email, pass){
   email=String(email||'').trim();
-  var role='';
-  return oiFetch('/auth/session').then(function(){
-    return oiFetch('/auth/login',{method:'POST',body:{email:email,password:pass}});
-  }).then(function(res){
-    if(res && res.mfaRequired) throw new Error('That account has two-factor on; sign in at the OpenInbox site first.');
-    OI_USER=email.toLowerCase();
-    return oiFetch('/auth/session');
-  }).then(function(d){
-    var u=d&&d.user;
-    if(u && String(u.email||'').toLowerCase()===email.toLowerCase()) role=u.role||'';
-    return oiFetch('/mailboxes');
-  }).then(function(boxes){
-    var mine=null;
-    (boxes||[]).forEach(function(b){ if(String(b.address||'').toLowerCase()===email.toLowerCase()) mine=b; });
-    if(!mine) throw new Error('No mailbox found for that address.');
-    OI_BOX[email]=mine.id;
-    return {email:email, token:'oi', provider:'OpenInbox', name:mine.displayName||undefined, role:role||undefined};
-  });
+  return fetch(API+'/oi_login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,password:pass})})
+    .then(function(r){ return r.json().catch(function(){ return {}; }); })
+    .then(function(d){
+      if(d && d.error){
+        var e=new Error(d.error); e.oiCode=d.oiCode||'';
+        if(e.oiCode==='invalid_login'){
+          return oiExplainBadLogin(email).then(function(msg){ e.message=msg; throw e; });
+        }
+        throw e;
+      }
+      if(d.oiBox) OI_BOX[email]=d.oiBox;
+      OI_USER=email.toLowerCase();
+      return {email:email, token:d.token, provider:'OpenInbox', name:d.name||undefined, role:d.role||undefined};
+    });
 }
 /* Creating new @mails.bjvfi.com mailboxes: owner-only on the server
    (POST /api/admin/provision-mailbox makes the user, the mailbox and
@@ -901,7 +932,7 @@ function oiRole(email){
   return (s&&s.role)||'';
 }
 function oiProvision(localPart, displayName, password){
-  return oiFetch('/admin/provision-mailbox',{method:'POST',body:{localPart:localPart, displayName:displayName||undefined, password:password}});
+  return oiFetch(currentAccountId,'/admin/provision-mailbox',{method:'POST',body:{localPart:localPart, displayName:displayName||undefined, password:password}});
 }
 function updateCreateVisibility(){
   var btn=document.getElementById('acct-create-toggle');
@@ -911,33 +942,25 @@ function updateCreateVisibility(){
   if(!showIt){ var f=document.getElementById('create-form'); if(f) f.hidden=true; }
 }
 function oiBoxId(email){
-  if(OI_BOX[email] && OI_USER===String(email).toLowerCase()) return Promise.resolve(OI_BOX[email]);
-  return oiFetch('/auth/session').then(function(d){
-    var user=d&&d.user;
-    if(!user || String(user.email||'').toLowerCase()!==String(email).toLowerCase()){
-      throw new Error('session expired, sign in again');
-    }
-    OI_USER=String(email).toLowerCase();
-    if(OI_BOX[email]) return OI_BOX[email];
-    return oiFetch('/mailboxes').then(function(boxes){
-      var mine=null;
-      (boxes||[]).forEach(function(b){ if(String(b.address||'').toLowerCase()===String(email).toLowerCase()) mine=b; });
-      if(!mine) throw new Error('No mailbox found for that account.');
-      OI_BOX[email]=mine.id;
-      return mine.id;
-    });
+  if(OI_BOX[email]) return Promise.resolve(OI_BOX[email]);
+  return oiFetch(email,'/mailboxes').then(function(boxes){
+    var mine=null;
+    (boxes||[]).forEach(function(b){ if(String(b.address||'').toLowerCase()===String(email).toLowerCase()) mine=b; });
+    if(!mine) throw new Error('No mailbox found for that account.');
+    OI_BOX[email]=mine.id;
+    return mine.id;
   });
 }
 function oiCounts(email){
   return oiBoxId(email).then(function(id){
-    return oiFetch('/mailboxes').then(function(boxes){
+    return oiFetch(email,'/mailboxes').then(function(boxes){
       var mine=null;
       (boxes||[]).forEach(function(b){ if(b.id===id) mine=b; });
       var un=(mine&&mine.unread)||{};
       var counts={};
       var views=['inbox','sent','drafts','trash','spam'];
       return Promise.all(views.map(function(v){
-        return oiFetch('/threads/count?mailbox='+id+'&view='+v).then(function(c){
+        return oiFetch(email,'/threads/count?mailbox='+id+'&view='+v).then(function(c){
           counts[v]={total:(c&&c.count)||0, unread:un[v]||0};
         }).catch(function(){ counts[v]={total:0, unread:un[v]||0}; });
       })).then(function(){ return counts; });
@@ -963,7 +986,7 @@ function oiListItem(t){
 }
 function oiList(email, box){
   return oiBoxId(email).then(function(id){
-    return oiFetch('/threads?mailbox='+id+'&view='+box).then(function(d){
+    return oiFetch(email,'/threads?mailbox='+id+'&view='+box).then(function(d){
       var msgs=(d.threads||[]).map(oiListItem);
       return oiCounts(email).then(function(counts){ return {messages:msgs, counts:counts}; })
         .catch(function(){ return {messages:msgs}; });
@@ -972,7 +995,7 @@ function oiList(email, box){
 }
 function oiGet(email, threadId){
   return oiBoxId(email).then(function(){
-    return oiFetch('/threads/'+threadId).then(function(d){
+    return oiFetch(email,'/threads/'+threadId).then(function(d){
       var msgs=(d.messages||[]).slice();
       var newest=msgs.length?msgs[msgs.length-1]:null;
       if(!newest) throw new Error('That message could not be loaded.');
@@ -993,7 +1016,7 @@ function oiGet(email, threadId){
 }
 function oiAction(email, threadId, action){
   return oiBoxId(email).then(function(){
-    return oiFetch('/threads/actions',{method:'POST',body:{threadIds:[Number(threadId)], action:action}});
+    return oiFetch(email,'/threads/actions',{method:'POST',body:{threadIds:[Number(threadId)], action:action}});
   });
 }
 function oiSend(email, payload){
@@ -1001,8 +1024,8 @@ function oiSend(email, payload){
      instance has attachment storage off, so the API cannot take them. */
   return oiBoxId(email).then(function(id){
     var to=(payload.to||[]).map(function(a){ return {name:'', address:a}; });
-    return oiFetch('/drafts',{method:'POST',body:{mailboxId:id, from:email, to:to, cc:[], bcc:[], subject:payload.subject||'', text:payload.body||'', html:'', replyToMessageId:payload.replyOiId||undefined}})
-      .then(function(d){ return oiFetch('/drafts/'+d.id+'/send',{method:'POST',body:{}}); });
+    return oiFetch(email,'/drafts',{method:'POST',body:{mailboxId:id, from:email, to:to, cc:[], bcc:[], subject:payload.subject||'', text:payload.body||'', html:'', replyToMessageId:payload.replyOiId||undefined}})
+      .then(function(d){ return oiFetch(email,'/drafts/'+d.id+'/send',{method:'POST',body:{}}); });
   });
 }
 var OI_ACTIONS={
@@ -1031,15 +1054,15 @@ var OI_ACTIONS={
 // mailbox. Best effort: a filter failure never fails the move itself.
 function oiSpamFilter(email, sender, on){
   return oiBoxId(email).then(function(boxId){
-    return oiFetch('/mailboxes/'+boxId+'/filters', {}).then(function(rows){
+    return oiFetch(email,'/mailboxes/'+boxId+'/filters', {}).then(function(rows){
       var mine = (rows||[]).filter(function(f){
         return f && f.conditions && (f.conditions.from||'').toLowerCase()===sender && f.actions && f.actions.folder==='spam';
       });
       if(on){
         if(mine.length) return true;
-        return oiFetch('/mailboxes/'+boxId+'/filters', {method:'POST', body:{name:'Spam: '+sender, conditions:{match:'all', from:sender}, actions:{folder:'spam'}, enabled:true}}).then(function(){ return true; });
+        return oiFetch(email,'/mailboxes/'+boxId+'/filters', {method:'POST', body:{name:'Spam: '+sender, conditions:{match:'all', from:sender}, actions:{folder:'spam'}, enabled:true}}).then(function(){ return true; });
       }
-      return Promise.all(mine.map(function(f){ return oiFetch('/filters/'+f.id, {method:'DELETE'}); })).then(function(){ return true; });
+      return Promise.all(mine.map(function(f){ return oiFetch(email,'/filters/'+f.id, {method:'DELETE'}); })).then(function(){ return true; });
     });
   }).catch(function(){ return false; });
 }
@@ -1468,7 +1491,6 @@ function switchAccount(id){
 function removeAccount(id){
   if(!SESSIONS[id]) return;
   var wasCurrent = id===currentAccountId;
-  if(isOiEmail(id) && OI_USER===String(id).toLowerCase()){ OI_USER=''; oiFetch('/auth/logout',{method:'POST',body:{}}).catch(function(){}); }
   delete OI_BOX[id];
   delete SESSIONS[id]; saveSessions();
   delete ACCT_UNREAD[id];
@@ -1506,7 +1528,7 @@ function openAcctDrop(){
   document.getElementById('acct-backdrop').hidden=false;
   fetchOtherCounts();
   if(isOiEmail(currentAccountId) && !oiRole(currentAccountId)){
-    oiFetch('/auth/session').then(function(d){
+    oiFetch(currentAccountId,'/auth/session').then(function(d){
       var u=d&&d.user;
       if(u && String(u.email||'').toLowerCase()===String(currentAccountId).toLowerCase() && u.role && SESSIONS[currentAccountId]){
         SESSIONS[currentAccountId].role=u.role; saveSessions(); updateCreateVisibility();
@@ -3030,7 +3052,7 @@ document.getElementById('pw-save').addEventListener('click', function(){
   }
   function fail(er){ btn.disabled=false; err.textContent=cleanErr(er); }
   if(kind==='oi'){
-    oiFetch('/account/password',{method:'POST',body:{current:cur,next:next}}).then(function(){ done('Password changed'); }).catch(fail);
+    oiFetch(email,'/account/password',{method:'POST',body:{current:cur,next:next}}).then(function(){ done('Password changed'); }).catch(fail);
   } else if(kind==='imap'){
     apiLogin(email, next).then(function(res){ startSession(res); done('Password updated'); }).catch(fail);
   } else {
@@ -3071,7 +3093,7 @@ for(var t=0;t<toggles.length;t++){
 }
 document.getElementById('signout-btn').addEventListener('click', function(){
   var gone=currentAccountId;
-  if(gone && isOiEmail(gone)){ OI_USER=''; delete OI_BOX[gone]; oiFetch('/auth/logout',{method:'POST',body:{}}).catch(function(){}); }
+  if(gone && isOiEmail(gone)){ delete OI_BOX[gone]; oiFetch(gone,'/auth/logout',{method:'POST',body:{}}).catch(function(){}); }
   if(gone){ delete SESSIONS[gone]; saveSessions(); }
   buildAccounts();
   currentMsg=null; MESSAGES=[]; LOADED={}; COUNTS={};
@@ -3297,10 +3319,15 @@ buildAccounts();
   function hasOiAccount(){
     return Object.keys(SESSIONS || {}).some(function(id){ return isOiEmail(id); });
   }
-  function oiSessionEmail(){
-    return oiFetch('/auth/session').then(function(d){
-      return (d && d.user && d.user.email) ? String(d.user.email).toLowerCase() : '';
-    }).catch(function(){ return ''; });
+  function oiPushEmail(){
+    /* Push subscriptions attach to one OpenInbox account: the current
+       one when it is an OpenInbox account, else the first stored one.
+       (OpenInbox keys a subscription by its endpoint, so one device
+       endpoint follows the account it subscribed under most recently.) */
+    if(currentAccountId && isOiEmail(currentAccountId) && oiToken(currentAccountId)) return currentAccountId;
+    var ids=Object.keys(SESSIONS||{});
+    for(var i=0;i<ids.length;i++){ if(isOiEmail(ids[i]) && oiToken(ids[i])) return ids[i]; }
+    return '';
   }
   var pushBusy = false;
   function pushSync(){
@@ -3314,7 +3341,9 @@ buildAccounts();
     .then(function(reg){
       return reg.pushManager.getSubscription().then(function(sub){
         if(sub) return sub;
-        return oiFetch('/push/key').then(function(d){
+        var em0=oiPushEmail();
+        if(!em0) return null;
+        return oiFetch(em0,'/push/key').then(function(d){
           if(!d || !d.publicKey) return null;
           return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(d.publicKey) });
         });
@@ -3323,15 +3352,14 @@ buildAccounts();
     .then(function(sub){
       pushBusy = false;
       if(!sub) return;
-      return oiSessionEmail().then(function(em){
-        if(!em || !SESSIONS[em]) return;
-        var ep = sub.endpoint, sent = '';
-        try{ sent = localStorage.getItem('bjvfi_mail_push_ep') || ''; }catch(e){}
-        if(sent === ep) return;
-        return oiFetch('/push/subscribe', { method: 'POST', body: sub.toJSON() }).then(function(){
-          try{ localStorage.setItem('bjvfi_mail_push_ep', ep); }catch(e){}
-        }).catch(function(){});
-      });
+      var em=oiPushEmail();
+      if(!em || !SESSIONS[em]) return;
+      var ep = sub.endpoint, sent = '';
+      try{ sent = localStorage.getItem('bjvfi_mail_push_ep') || ''; }catch(e){}
+      if(sent === ep) return;
+      return oiFetch(em,'/push/subscribe', { method: 'POST', body: sub.toJSON() }).then(function(){
+        try{ localStorage.setItem('bjvfi_mail_push_ep', ep); }catch(e){}
+      }).catch(function(){});
     })
     .catch(function(){ pushBusy = false; });
   }
@@ -3342,9 +3370,8 @@ buildAccounts();
     }).then(function(sub){
       if(!sub) return;
       var ep = sub.endpoint;
-      oiSessionEmail().then(function(em){
-        if(em && SESSIONS[em]) oiFetch('/push/unsubscribe', { method: 'POST', body: { endpoint: ep } }).catch(function(){});
-      });
+      var em=oiPushEmail();
+      if(em && SESSIONS[em]) oiFetch(em,'/push/unsubscribe', { method: 'POST', body: { endpoint: ep } }).catch(function(){});
       try{ localStorage.removeItem('bjvfi_mail_push_ep'); }catch(e){}
       return sub.unsubscribe();
     }).catch(function(){});
@@ -3576,14 +3603,10 @@ buildAccounts();
       delete NB_SNAP[id];
       fixLastPointer();
     };
-    if(isOiEmail(id)){
-      oiFetch('/auth/session').then(function(d){
-        var em = (d && d.user && d.user.email) ? String(d.user.email).toLowerCase() : '';
-        if(em && em === String(id).toLowerCase()){
-          OI_USER = '';
-          return oiFetch('/auth/logout', { method: 'POST', body: {} }).catch(function(){});
-        }
-      }).catch(function(){}).then(finish, finish);
+    if(isOiEmail(id) && oiToken(id)){
+      /* The account's own sealed session is logged out on the server;
+         no other account's session is touched. */
+      oiFetch(id,'/auth/logout', { method: 'POST', body: {} }).catch(function(){}).then(finish, finish);
     } else {
       finish();
     }
