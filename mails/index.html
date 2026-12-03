@@ -363,6 +363,11 @@
 .app-pw-link{display:block;color:var(--tog);font-weight:700;font-size:14.5px;margin:0 0 10px;text-decoration:none}
 .app-pw-link[hidden]{display:none}
 .undo-toast{background:rgba(20,22,26,.55);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid rgba(255,255,255,.35)}
+.sub-top{position:relative}
+.reader-menu{position:absolute;top:56px;right:0;min-width:190px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:18px;box-shadow:var(--shadow-lg);padding:6px;z-index:40}
+.reader-menu[hidden]{display:none}
+.reader-menu-item{display:block;width:100%;text-align:left;padding:12px 14px;border-radius:12px;font-size:15px;font-weight:600;background:transparent}
+.reader-menu-item.danger{color:var(--del)}
 html[data-theme="dark"] .undo-toast{background:rgba(38,44,52,.55)}
 </style>
 </head>
@@ -472,7 +477,12 @@ html[data-theme="dark"] .undo-toast{background:rgba(38,44,52,.55)}
     <div class="sub-top">
       <button class="icon-btn" data-back aria-label="Back to list"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#3c4043" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
       <span class="spacer"></span>
-      <button class="icon-btn" id="reader-trash" aria-label="Delete this message"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3c4043" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+      <button class="icon-btn" id="reader-menu-btn" aria-label="More actions" aria-haspopup="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#3c4043"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg></button>
+      <div class="reader-menu" id="reader-menu" hidden>
+        <button class="reader-menu-item" id="rm-spam">Spam</button>
+        <button class="reader-menu-item" id="rm-inbox" hidden>Move to Inbox</button>
+        <button class="reader-menu-item danger" id="rm-trash">Trash</button>
+      </div>
     </div>
     <article class="reader-card">
       <h1 class="reader-subject" id="r-subject"></h1>
@@ -491,8 +501,6 @@ html[data-theme="dark"] .undo-toast{background:rgba(38,44,52,.55)}
     <div class="reader-actions">
       <button class="action-btn primary" id="r-reply"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>Reply</button>
       <button class="action-btn" id="r-forward"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 17 20 12 15 7"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/></svg>Forward</button>
-      <button class="action-btn" id="r-restore" hidden>Move to Inbox</button>
-      <button class="action-btn" id="r-spam" hidden>Spam</button>
     </div>
   </div>
 </section>
@@ -1792,8 +1800,9 @@ function fillReader(m){
   document.getElementById('r-details').hidden=true;
   var dt=document.getElementById('details-toggle');
   dt.textContent='Show details'; dt.setAttribute('aria-expanded','false');
-  document.getElementById('r-restore').hidden = !(m.box==='trash'||m.box==='spam');
-  document.getElementById('r-spam').hidden = (m.box==='spam'||m.box==='trash'||m.box==='drafts'||!!m.local);
+  document.getElementById('rm-inbox').hidden = !(m.box==='trash'||m.box==='spam');
+  document.getElementById('rm-spam').hidden = (m.box==='spam'||m.box==='trash'||m.box==='drafts'||!!m.local);
+  document.getElementById('reader-menu').hidden = true;
   var bodyHtml='';
   if(m.bodyHtml){
     bodyHtml=m.bodyHtml;
@@ -2178,9 +2187,12 @@ document.getElementById('r-forward').addEventListener('click', function(){
   var m=currentMsg;
   openCompose({subject:'Fwd: '+m.subject, body:'\n\n---------- Forwarded message ---------\nFrom: '+m.sender+' <'+m.email+'>\nSubject: '+m.subject+'\n\n'+(m.body||[]).join('\n\n'), attachments:(m.attachmentsFull||[])});
 });
-document.getElementById('reader-trash').addEventListener('click', deleteCurrent);
-document.getElementById('r-spam').addEventListener('click', function(){ moveCurrent('spam','Spam'); });
-document.getElementById('r-restore').addEventListener('click', function(){ moveCurrent('inbox','Inbox'); });
+var readerMenuEl=document.getElementById('reader-menu');
+document.getElementById('reader-menu-btn').addEventListener('click', function(e){ e.stopPropagation(); readerMenuEl.hidden=!readerMenuEl.hidden; });
+document.addEventListener('click', function(e){ if(!readerMenuEl.hidden && !readerMenuEl.contains(e.target)) readerMenuEl.hidden=true; });
+document.getElementById('rm-spam').addEventListener('click', function(){ readerMenuEl.hidden=true; moveCurrent('spam','Spam'); });
+document.getElementById('rm-inbox').addEventListener('click', function(){ readerMenuEl.hidden=true; moveCurrent('inbox','Inbox'); });
+document.getElementById('rm-trash').addEventListener('click', function(){ readerMenuEl.hidden=true; deleteCurrent(); });
 
 /* compose: formatting */
 document.getElementById('fmt-toggle').addEventListener('click', function(){
