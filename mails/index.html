@@ -622,17 +622,195 @@ var SESSIONS={};
 try{SESSIONS=JSON.parse(localStorage.getItem('bjvfi_mail_sessions')||'{}')||{};}catch(e){SESSIONS={};}
 function saveSessions(){try{localStorage.setItem('bjvfi_mail_sessions',JSON.stringify(SESSIONS));}catch(e){}}
 function curToken(){var s=SESSIONS[currentAccountId]; return s?s.token:'';}
+function acctEmailForToken(token){
+  var emails=Object.keys(SESSIONS);
+  for(var i=0;i<emails.length;i++) if(SESSIONS[emails[i]] && SESSIONS[emails[i]].token===token) return emails[i];
+  return '';
+}
 function api(action,body,token){
-  body=body||{}; body.token=(token!==undefined)?token:curToken();
+  body=body||{};
+  var acctEmail = token!==undefined ? acctEmailForToken(token) : currentAccountId;
+  if(acctEmail && isOiEmail(acctEmail) && OI_ACTIONS[action]) return OI_ACTIONS[action](acctEmail, body);
+  body.token=(token!==undefined)?token:curToken();
   return fetch(API+'/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
     .then(function(r){return r.json();})
     .then(function(d){if(d&&d.error){var e=new Error(d.error); e.needAppPassword=d.needAppPassword; e.appPassword=d.appPassword; throw e;} return d;});
 }
 function apiLogin(email,pass){
+  if(isOiEmail(email)) return oiLogin(email,pass);
   return fetch(API+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,password:pass})})
     .then(function(r){return r.json();})
     .then(function(d){if(d&&d.error){var e=new Error(d.error); e.needAppPassword=d.needAppPassword; e.appPassword=d.appPassword; throw e;} return d;});
 }
+
+/* ---------- OpenInbox accounts (@mails.bjvfi.com) ----------
+   Addresses on mails.bjvfi.com live in OpenInbox, not in the bjvfi-mail
+   Worker. The OpenInbox API rides on this site's own origin under /api
+   (a Workers route sends bjvfi.com/api/* to the openinbox Worker) and
+   authenticates with a cookie session plus a CSRF double-submit token,
+   so there is no per-account token to store: the session entry keeps a
+   marker and the browser cookie does the work. These helpers mirror the
+   api()/apiLogin() shapes exactly, so the rest of the app never sees
+   the difference. One limit of the cookie model: only one OpenInbox
+   account can be signed in at a time; opening another one asks for its
+   password again through Add mail. */
+var OI_API='/api';
+var OI_BOX={};
+var OI_USER='';
+function isOiEmail(email){ return /@mails\.bjvfi\.com$/i.test(String(email||'').trim()); }
+function oiCsrf(){
+  var m=document.cookie.match(/(?:^|;\s*)oi_csrf=([^;]*)/);
+  return m?decodeURIComponent(m[1]):'';
+}
+function oiFetch(path, opts){
+  opts=opts||{};
+  var method=opts.method||'GET';
+  function attempt(n){
+    var headers={'Content-Type':'application/json'};
+    if(method!=='GET'){ var t=oiCsrf(); if(t) headers['x-csrf-token']=t; }
+    return fetch(OI_API+path,{method:method,headers:headers,credentials:'same-origin',body:opts.body?JSON.stringify(opts.body):undefined})
+      .then(function(r){
+        return r.json().catch(function(){ return {}; }).then(function(d){
+          if(r.status>=400 || (d && d.error)){
+            var msg=(d&&d.error&&(d.error.message||d.error.code))||('Request failed ('+r.status+')');
+            if(r.status===401) msg='session expired, sign in again';
+            var e=new Error(msg); e.code=(d&&d.error&&d.error.code)||('http_'+r.status); throw e;
+          }
+          return d;
+        });
+      })
+      .catch(function(e){
+        if(e && e.code) throw e;
+        if(n<3) return new Promise(function(res){ setTimeout(res, 500*n); }).then(function(){ return attempt(n+1); });
+        throw e;
+      });
+  }
+  return attempt(1);
+}
+function oiLogin(email, pass){
+  email=String(email||'').trim();
+  return oiFetch('/auth/session').then(function(){
+    return oiFetch('/auth/login',{method:'POST',body:{email:email,password:pass}});
+  }).then(function(res){
+    if(res && res.mfaRequired) throw new Error('That account has two-factor on; sign in at the OpenInbox site first.');
+    OI_USER=email.toLowerCase();
+    return oiFetch('/mailboxes');
+  }).then(function(boxes){
+    var mine=null;
+    (boxes||[]).forEach(function(b){ if(String(b.address||'').toLowerCase()===email.toLowerCase()) mine=b; });
+    if(!mine) throw new Error('No mailbox found for that address.');
+    OI_BOX[email]=mine.id;
+    return {email:email, token:'oi', provider:'OpenInbox', name:mine.displayName||undefined};
+  });
+}
+function oiBoxId(email){
+  if(OI_BOX[email] && OI_USER===String(email).toLowerCase()) return Promise.resolve(OI_BOX[email]);
+  return oiFetch('/auth/session').then(function(d){
+    var user=d&&d.user;
+    if(!user || String(user.email||'').toLowerCase()!==String(email).toLowerCase()){
+      throw new Error('session expired, sign in again');
+    }
+    OI_USER=String(email).toLowerCase();
+    if(OI_BOX[email]) return OI_BOX[email];
+    return oiFetch('/mailboxes').then(function(boxes){
+      var mine=null;
+      (boxes||[]).forEach(function(b){ if(String(b.address||'').toLowerCase()===String(email).toLowerCase()) mine=b; });
+      if(!mine) throw new Error('No mailbox found for that account.');
+      OI_BOX[email]=mine.id;
+      return mine.id;
+    });
+  });
+}
+function oiCounts(email){
+  return oiBoxId(email).then(function(id){
+    return oiFetch('/mailboxes').then(function(boxes){
+      var mine=null;
+      (boxes||[]).forEach(function(b){ if(b.id===id) mine=b; });
+      var un=(mine&&mine.unread)||{};
+      var counts={};
+      var views=['inbox','sent','drafts','trash'];
+      return Promise.all(views.map(function(v){
+        return oiFetch('/threads/count?mailbox='+id+'&view='+v).then(function(c){
+          counts[v]={total:(c&&c.count)||0, unread:un[v]||0};
+        }).catch(function(){ counts[v]={total:0, unread:un[v]||0}; });
+      })).then(function(){ return counts; });
+    });
+  });
+}
+function oiListItem(t){
+  /* Worker list shape, so loadBox runs it through mapMsg like any
+     other account's mail. The thread id rides in uid, the field the
+     open path already resolves by. */
+  var parts=t.participants||[];
+  var fromP=parts[0]||{};
+  return {
+    uid:String(t.id),
+    fromName:fromP.name||'', fromEmail:fromP.address||'',
+    toName:'', toEmail:'',
+    date:new Date(t.lastMessageAt||t.lastSentAt||Date.now()).toISOString(),
+    unread:(t.unreadCount||0)>0,
+    subject:t.subject||'(no subject)',
+    attachments: t.hasAttachments?[{name:'Attachment', type:'', size:0}]:[],
+    thumb:'', thumbType:''
+  };
+}
+function oiList(email, box){
+  return oiBoxId(email).then(function(id){
+    return oiFetch('/threads?mailbox='+id+'&view='+box).then(function(d){
+      var msgs=(d.threads||[]).map(oiListItem);
+      return oiCounts(email).then(function(counts){ return {messages:msgs, counts:counts}; })
+        .catch(function(){ return {messages:msgs}; });
+    });
+  });
+}
+function oiGet(email, threadId){
+  return oiBoxId(email).then(function(){
+    return oiFetch('/threads/'+threadId).then(function(d){
+      var msgs=(d.messages||[]).slice();
+      var newest=msgs.length?msgs[msgs.length-1]:null;
+      if(!newest) throw new Error('That message could not be loaded.');
+      var to0=(newest.to&&newest.to[0])||{};
+      var toFull=(newest.to||[]).map(function(a){ return a.name?(a.name+' <'+a.address+'>'):a.address; }).join(', ');
+      var prev=msgs.slice(0,-1).map(function(mm){
+        return {date:fmtWhen(new Date(mm.sentAt).toISOString()), text:mm.text||(mm.html?stripHtml(mm.html):'')};
+      });
+      return {
+        fromName:(newest.from&&newest.from.name)||'', fromEmail:(newest.from&&newest.from.address)||'',
+        toName:to0.name||'', toEmail:to0.address||'', to:toFull,
+        body:newest.text||'', html:newest.html||'',
+        prev:prev,
+        attachments:(newest.attachments||[]).map(function(a){ return {name:a.filename||'attachment', type:a.contentType||'', size:a.size||0, data:null}; })
+      };
+    });
+  });
+}
+function oiAction(email, threadId, action){
+  return oiBoxId(email).then(function(){
+    return oiFetch('/threads/actions',{method:'POST',body:{threadIds:[Number(threadId)], action:action}});
+  });
+}
+function oiSend(email, payload){
+  /* Attachments and inline photos are not carried: this OpenInbox
+     instance has attachment storage off, so the API cannot take them. */
+  return oiBoxId(email).then(function(id){
+    var to=(payload.to||[]).map(function(a){ return {name:'', address:a}; });
+    return oiFetch('/drafts',{method:'POST',body:{mailboxId:id, from:email, to:to, cc:[], bcc:[], subject:payload.subject||'', text:payload.body||'', html:''}})
+      .then(function(d){ return oiFetch('/drafts/'+d.id+'/send',{method:'POST',body:{}}); });
+  });
+}
+var OI_ACTIONS={
+  counts:function(email){ return oiCounts(email); },
+  list:function(email, body){ return oiList(email, body.mailbox||'inbox'); },
+  get:function(email, body){ return oiGet(email, body.uid); },
+  send:function(email, body){ return oiSend(email, body); },
+  mark_read:function(email, body){ return oiAction(email, body.uid, 'read'); },
+  mark_unread:function(email, body){ return oiAction(email, body.uid, 'unread'); },
+  'delete':function(email, body){ return oiAction(email, body.uid, body.mailbox==='trash'?'delete':'trash'); },
+  move:function(email, body){
+    var a = body.to==='trash' ? 'trash' : (body.to==='inbox' ? 'inbox' : 'archive');
+    return oiAction(email, body.uid, a);
+  }
+};
 
 /* ---------- preferences (bjvfi_mail_prefs) ---------- */
 var PREFS={};
@@ -1054,6 +1232,8 @@ function switchAccount(id){
 function removeAccount(id){
   if(!SESSIONS[id]) return;
   var wasCurrent = id===currentAccountId;
+  if(isOiEmail(id) && OI_USER===String(id).toLowerCase()){ OI_USER=''; oiFetch('/auth/logout',{method:'POST',body:{}}).catch(function(){}); }
+  delete OI_BOX[id];
   delete SESSIONS[id]; saveSessions();
   delete ACCT_UNREAD[id];
   buildAccounts();
@@ -2169,6 +2349,7 @@ for(var t=0;t<toggles.length;t++){
 }
 document.getElementById('signout-btn').addEventListener('click', function(){
   var gone=currentAccountId;
+  if(gone && isOiEmail(gone)){ OI_USER=''; delete OI_BOX[gone]; oiFetch('/auth/logout',{method:'POST',body:{}}).catch(function(){}); }
   if(gone){ delete SESSIONS[gone]; saveSessions(); }
   buildAccounts();
   currentMsg=null; MESSAGES=[]; LOADED={}; COUNTS={};
