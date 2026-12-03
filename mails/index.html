@@ -471,8 +471,8 @@ svg[stroke="#3c4043"],svg [stroke="#3c4043"]{stroke:#ccd2da}
 .p-recent-row .psub{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .p-recent-row .pbox{display:block;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .p-recent-row .ptime{font-size:13px;color:var(--ink2);flex:0 0 auto}
-.ava-wrap[data-profile],.sender[data-profile]{cursor:pointer}
-#r-ava,#r-name{cursor:pointer}
+.ava-wrap[data-profile]{cursor:pointer}
+#r-ava{cursor:pointer}
 html[data-theme="dark"] .toast,html[data-theme="dark"] .undo-toast{background:rgba(38,44,52,.55)}
 </style>
 </head>
@@ -1911,7 +1911,7 @@ function render(){
       +(selectMode?'<span class="sel-check'+(picked?' on':'')+'">'+(picked?checkSvg:'')+'</span>':'')
       +'<span class="ava-wrap" data-profile="'+m.id+'"><span class="ava" style="background:'+m.color+'"'+(p.email?' data-avemail="'+esc(p.email)+'"':'')+'>'+esc(initial)+'</span>'
       +(m.badge?'<span class="ava-badge">'+BADGES[m.badge]+'</span>':'')+'</span>'
-      +'<span class="row-main"><span class="row-top"><span class="sender" data-profile="'+m.id+'">'+esc(p.name)+'</span>'
+      +'<span class="row-main"><span class="row-top"><span class="sender">'+esc(p.name)+'</span>'
       +(m.unread?'<span class="dot"></span>':'')+(hasAtt?'':timeHtml)+'</span>'
       +'<span class="subject" style="display:block">'+esc(m.subject)+'</span>'
       +'<span class="snippet" style="display:block">'+esc(m.snippet)+'</span></span>'
@@ -2259,7 +2259,7 @@ function renderThreadSegs(m){
   resolveAvatars();
 }
 
-/* ---------- profiles: tap a picture or a name ---------- */
+/* ---------- profiles: tap a picture (never a name) ---------- */
 var profilePerson=null;
 var profileFrom='list';
 function personKeyOf(m){ var p=personOf(m); return (p.email||p.name||'').toLowerCase(); }
@@ -2826,7 +2826,6 @@ document.getElementById('groups').addEventListener('click', function(e){
   if(m){ e.stopPropagation(); openProfile(m,'list'); }
 }, true);
 document.getElementById('r-ava').addEventListener('click', function(){ if(currentMsg) openProfile(currentMsg,'reader'); });
-document.getElementById('r-name').addEventListener('click', function(){ if(currentMsg) openProfile(currentMsg,'reader'); });
 document.getElementById('profile-back').addEventListener('click', function(){ show(profileFrom==='reader'?'reader':'list'); });
 document.getElementById('p-send').addEventListener('click', function(){ if(profilePerson && profilePerson.email) openCompose({to:profilePerson.email}); });
 document.getElementById('p-find').addEventListener('click', function(){
