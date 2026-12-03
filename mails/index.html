@@ -820,6 +820,7 @@ function cleanErr(e){
     return 'That password was not accepted. This provider uses an app password instead: create one with the link below and enter it in the app password field.';
   }
   if(net) return 'The mail server could not be reached for that address. Check the address and password, then try again.';
+  if(/subrequest|developers\.cloudflare\.com|wrangler/i.test(m)) return 'That folder holds too much mail to load in one go. Wait a moment, then try again.';
   if(/did not match the expected pattern|unexpected token|unexpected end|json parse/i.test(m)) return 'The mail server sent back an unreadable reply. Try again.';
   if(/request failed \(\d+\)/i.test(m)) return 'The mail server could not complete that request. Try again.';
   if(/authenticationfailed|invalid credentials|login failed|authentication failed/i.test(m)) return 'That password was not accepted for this address. Check the password and try again.';
@@ -1362,7 +1363,7 @@ function loadBox(box, force){
     LISTERR='';
     if(currentBox===box) render(); else updateCounts();
   }).catch(function(e){
-    LISTERR=e.message;
+    LISTERR=cleanErr(e);
     if(currentBox===box) render();
   });
 }
@@ -1975,17 +1976,35 @@ function findMsgForOpen(uid, id){
   return findMsg(id);
 }
 function emptyTrash(){
-  var targets=MESSAGES.filter(function(m){ return m.box==='trash' && msgAcct(m)===currentAccountId && !m.local; });
-  if(!targets.length){ toast('Trash is already empty'); return; }
-  var ids={}; targets.forEach(function(m){ ids[m.id]=true; });
-  MESSAGES = MESSAGES.filter(function(m){ return !ids[m.id]; });
-  currentMsg=null; render(); toast('Trash emptied');
-  var chain=Promise.resolve();
-  targets.forEach(function(m){
-    chain=chain.then(function(){ return api('delete',{mailbox:'trash', uid:m.uid}); });
-  });
-  chain.then(function(){ loadCounts().catch(function(){}); })
-    .catch(function(e){ toast(e.message); LOADED['trash']=false; loadBox('trash', true); });
+  /* The screen only clears, and only says "Trash emptied", once the
+     server confirms every delete went through. The old version cleared
+     the list and announced success up front, then fired one delete call
+     per message behind the scenes, so a failure left the person looking
+     at an empty Trash that was not empty. Worker accounts now empty the
+     whole server Trash in a single bulk call, however much of it this
+     page has loaded (the list itself may have failed to load, which is
+     exactly when this button matters). OpenInbox has no bulk delete, so
+     its calls still go one thread at a time from the browser, but under
+     the same rule: success is announced only at the end. */
+  function done(){
+    MESSAGES = MESSAGES.filter(function(m){ return !(m.box==='trash' && msgAcct(m)===currentAccountId && !m.local); });
+    currentMsg=null; render(); toast('Trash emptied');
+    loadCounts().catch(function(){});
+  }
+  function fail(e){
+    toast(cleanErr(e)); LOADED['trash']=false; loadBox('trash', true);
+  }
+  if(isOiEmail(currentAccountId)){
+    var targets=MESSAGES.filter(function(m){ return m.box==='trash' && msgAcct(m)===currentAccountId && !m.local; });
+    if(!targets.length){ toast('Trash is already empty'); return; }
+    var chain=Promise.resolve();
+    targets.forEach(function(m){
+      chain=chain.then(function(){ return api('delete',{mailbox:'trash', uid:m.uid}); });
+    });
+    chain.then(done).catch(fail);
+    return;
+  }
+  api('empty_trash',{mailbox:'trash'}).then(done).catch(fail);
 }
 
 /* ---------- reader + attachment previews ---------- */
