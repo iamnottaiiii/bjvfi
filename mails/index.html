@@ -381,13 +381,53 @@
 .sel-bar button{border:0 !important}
 .card-edge path{stroke:transparent !important}
 *{border-color:transparent !important}
-/* Stronger frost for the account dropdown and the left drawer (Michae,
-   2026-12-03): in light mode they read as plain transparent at the plain
-   glass fill (white 8%, blur 20px). Still see-through, never solid: light
-   fill rises to white 45% with blur 28px; dark keeps its character with
-   the white tint doubled and the same stronger blur. */
-.acct-drop,.drawer{background:rgba(255,255,255,.45);backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6)}
-html[data-theme="dark"] .acct-drop,html[data-theme="dark"] .drawer{background:rgba(255,255,255,.14);backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6)}
+/* Account dropdown and left drawer (Michae, 2026-12-03, his correction):
+   no fill at all on these two surfaces. The frost tints painted them as
+   milky light gray slabs on the black background, so the fill is gone
+   entirely, in both themes: the panels are fully transparent and the
+   backdrop blur alone does the work, showing the blurred app behind
+   them. No tint is needed for the text in either theme, because the app
+   background behind the blur is black in both, so the light text reads
+   at full strength. The accounts label takes the full main color,
+   never the muted gray. */
+.acct-drop,.drawer{background:transparent;backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6)}
+html[data-theme="dark"] .acct-drop,html[data-theme="dark"] .drawer{background:transparent;backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6)}
+.acct-drop .acct-label{color:var(--ink)}
+/* Create a mailbox: the address field is the name only, with the
+   "@mails.bjvfi.com" ending fixed on the field, never typed. The wrap
+   carries the field's glass shell; the input inside is bare. */
+.create-addr{display:flex;align-items:center;width:100%;height:48px;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);padding:0 13px;margin-bottom:8px}
+.create-addr input{flex:1;width:auto;min-width:0;height:100%;background:transparent;border:0;outline:0;padding:0;margin:0}
+.create-addr .create-suffix{color:var(--ink2);font-size:15px;white-space:nowrap}
+/* Change password editor in Settings, same field language as the
+   account forms. */
+.pw-editor input{width:100%;height:48px;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;padding:0 13px;outline:0;margin-bottom:8px;color:var(--ink)}
+.pw-editor .go{width:100%;height:48px;border-radius:999px;background:var(--gold);color:#1a1d21;font-weight:700;font-size:15px}
+/* Long unbroken tokens (Michae, 2026-12-03): a 32-plus character ID, a
+   URL, any unbroken run of text must wrap inside its container instead
+   of dragging the layout wider than the screen. Applied everywhere
+   text renders: the reader subject and body, list row subjects and
+   snippets, thread cards, the details block, and compose. Flex and
+   card containers get min-width:0 and max-width:100% so no child can
+   push them wider than the screen, and the reader view itself can
+   never scroll sideways. (List rows and thread card heads keep their
+   settled one-line ellipsis; the wrap rule is their guarantee if the
+   text ever flows to a second line.) */
+.reader-subject{overflow-wrap:anywhere}
+.reader-body{overflow-wrap:anywhere;min-width:0;max-width:100%}
+.reader-body *{max-width:100%}
+.thread-body{overflow-wrap:anywhere}
+.th-name,.th-prev{overflow-wrap:anywhere}
+.subject,.snippet{overflow-wrap:anywhere}
+.details{overflow-wrap:anywhere}
+.reader-card{min-width:0;max-width:100%}
+#view-reader{overflow-x:hidden}
+#view-reader .sub-wrap{min-width:0;max-width:100%}
+.editor{overflow-wrap:anywhere;min-width:0;max-width:100%}
+.field-card,.field{min-width:0;max-width:100%}
+/* Framed HTML mail: the frame is a plain block, full width, no border,
+   sized to its content by the reader code. */
+.mail-frame{display:block;width:100%;max-width:100%;border:0;background:transparent}
 /* Solid black main background (Michae, 2026-12-03, ported from the
    approved design): the page background is black in both themes, and the
    ink palette takes the dark values so text and icons read on black.
@@ -495,7 +535,7 @@ html[data-theme="dark"] .toast,html[data-theme="dark"] .undo-toast{background:rg
           <p class="acct-label">New mailbox on mails.bjvfi.com</p>
           <p class="add-err" id="create-err"></p>
           <input type="text" id="create-name" placeholder="Name (optional)" autocomplete="name">
-          <input type="text" id="create-local" placeholder="Address name" autocomplete="off">
+          <div class="create-addr"><input type="text" id="create-local" placeholder="Address name" autocomplete="off"><span class="create-suffix">@mails.bjvfi.com</span></div>
           <input type="password" id="create-pass" placeholder="Password" autocomplete="new-password">
           <button class="go" id="create-mailbox-btn" type="button">Create mailbox</button>
         </div>
@@ -675,6 +715,13 @@ html[data-theme="dark"] .toast,html[data-theme="dark"] .undo-toast{background:rg
         <span class="chev" style="margin-left:auto;color:#b0b5ba">›</span>
       </button>
       <button class="set-row" id="set-stay">Stay signed in<span class="val" id="stay-val">30 days</span><span class="chev">›</span></button>
+      <button class="set-row" id="set-password">Change password<span class="chev">›</span></button>
+      <div class="sig-editor pw-editor" id="pw-editor" hidden>
+        <p class="add-err" id="pw-err"></p>
+        <input type="password" id="pw-current" placeholder="Current password" autocomplete="current-password">
+        <input type="password" id="pw-next" placeholder="New password" autocomplete="new-password">
+        <button class="go" id="pw-save" type="button">Save password</button>
+      </div>
     </div>
     <p class="set-label">Mail</p>
     <div class="set-card">
@@ -755,6 +802,28 @@ function apiLogin(email,pass){
   return fetch(API+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,password:pass})})
     .then(function(r){return r.json();})
     .then(function(d){if(d&&d.error){var e=new Error(d.error); e.needAppPassword=d.needAppPassword; e.appPassword=d.appPassword; throw e;} return d;});
+}
+/* Error text shown to the person: raw network and runtime strings
+   ("Stream was cancelled.", "Load failed", IMAP protocol lines) never
+   reach the screen. Known failure shapes map to clean sentences in the
+   app's voice; messages that are already clean (the server's own
+   wording, OpenInbox's validation text) pass through untouched. The
+   app-password flow keeps working: when needAppPassword is set, the
+   caller still shows the provider's create link and the app password
+   field, only the sentence changes. */
+function cleanErr(e){
+  if(!e) return 'Something went wrong. Try again.';
+  var m=String(e.message||e||'');
+  var net=/stream was cancelled|load failed|failed to fetch|networkerror|network request failed|aborterror|aborted|timed out|timeout|socket|connection closed|connection reset|econnreset|econnrefused|unreachable|dns/i.test(m);
+  if(e.needAppPassword){
+    if(net) return 'The mail server could not be reached for that address. Check the address, then try again.';
+    return 'That password was not accepted. This provider uses an app password instead: create one with the link below and enter it in the app password field.';
+  }
+  if(net) return 'The mail server could not be reached for that address. Check the address and password, then try again.';
+  if(/did not match the expected pattern|unexpected token|unexpected end|json parse/i.test(m)) return 'The mail server sent back an unreadable reply. Try again.';
+  if(/request failed \(\d+\)/i.test(m)) return 'The mail server could not complete that request. Try again.';
+  if(/authenticationfailed|invalid credentials|login failed|authentication failed/i.test(m)) return 'That password was not accepted for this address. Check the password and try again.';
+  return m;
 }
 
 /* ---------- OpenInbox accounts (@mails.bjvfi.com) ----------
@@ -1336,6 +1405,7 @@ function applyAccountUI(){
   document.getElementById('c-from').value=a.email;
   document.getElementById('signin-sub').textContent='Sign in to '+a.email;
   document.getElementById('si-email').value=a.email;
+  refreshPwRow();
 }
 function renderAccounts(){
   applyAccountUI();
@@ -1981,6 +2051,78 @@ function stripHtml(html){
   d.innerHTML=String(html||'');
   return (d.textContent||'').replace(/\n{3,}/g,'\n\n').trim();
 }
+/* ---------- framed HTML mail ----------
+   When a message has a real HTML form, the reader shows the sender's
+   own structure (paragraphs, headings, buttons, images laid out as
+   designed) inside a sandboxed frame, never as a flattened text dump
+   and never loose in the app document. The fit treatment is the
+   settled one: one flat background in the app's color (black in dark,
+   white in light), sender inner backgrounds transparent, text in the
+   app ink, links blue, everything contained to the frame's width, and
+   unbroken tokens wrap anywhere so nothing inside can push the frame
+   wider than the screen either. The frame runs no scripts (sandbox
+   without allow-scripts); link taps are caught by the parent and
+   opened outside. */
+function splitHtmlQuoteClient(html){
+  html=String(html||'');
+  if(!html) return {main:'', quote:''};
+  var gq=html.search(/<div[^>]*class="[^"]*gmail_quote[^"]*"/i);
+  var bq=html.search(/<blockquote[\s>]/i);
+  var cut=gq>=0?gq:bq;
+  if(cut>0) return {main:html.slice(0,cut), quote:html.slice(cut)};
+  return {main:html, quote:''};
+}
+function fitMailHtml(html){
+  var dark=document.documentElement.getAttribute('data-theme')==='dark';
+  var bg=dark?'#000000':'#ffffff';
+  var ink=dark?'#eceef1':'#1a1d21';
+  var link=dark?'#7ab8ff':'#1a73e8';
+  var css='html,body{background:'+bg+'!important;color:'+ink+'!important}'
+    +'body{margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55}'
+    +'*{background-color:transparent!important;color:inherit!important;max-width:100%!important;overflow-wrap:anywhere}'
+    +'img,video{height:auto!important}'
+    +'a{color:'+link+'!important}'
+    +'pre,code{white-space:pre-wrap!important}';
+  var src=String(html||'').replace(/<meta[^>]*name=["']?viewport[^>]*>/gi,'');
+  var style='<style>'+css+'</style>';
+  if(/<html[\s>]/i.test(src)){
+    if(/<head[\s>]/i.test(src)) return src.replace(/<head([^>]*)>/i,'<head$1>'+style);
+    return src.replace(/<html([^>]*)>/i,'<html$1><head>'+style+'</head>');
+  }
+  return '<!doctype html><html><head><meta charset="utf-8">'+style+'</head><body>'+src+'</body></html>';
+}
+function sizeMailFrame(fr){
+  try{
+    var doc=fr.contentDocument;
+    if(!doc||!doc.documentElement) return;
+    fr.style.height='0px';
+    var h=Math.max(doc.documentElement.scrollHeight, doc.body?doc.body.scrollHeight:0);
+    if(h>0) fr.style.height=h+'px';
+  }catch(e){}
+}
+function wireMailFrame(fr){
+  function wire(){
+    try{
+      var doc=fr.contentDocument;
+      if(!doc) return;
+      sizeMailFrame(fr);
+      if(doc._bjvfiWired) return;
+      doc._bjvfiWired=true;
+      doc.addEventListener('click', function(ev){
+        var a=ev.target&&ev.target.closest?ev.target.closest('a'):null;
+        if(!a) return;
+        var href=a.getAttribute('href')||'';
+        if(/^(https?:|mailto:)/i.test(href)){
+          ev.preventDefault();
+          window.open(href,'_blank','noopener');
+        }
+      });
+      var imgs=doc.querySelectorAll('img');
+      for(var i=0;i<imgs.length;i++) imgs[i].addEventListener('load', function(){ sizeMailFrame(fr); });
+    }catch(e){}
+  }
+  fr.addEventListener('load', function(){ wire(); setTimeout(wire, 300); });
+}
 /* ---------- links: a link is a real link with a name on it ----------
    Ported from the approved design. A bare address in message text never
    stays written out in full: it becomes a short, tappable link named by
@@ -2159,15 +2301,28 @@ function fillReader(m){
   document.getElementById('rm-inbox').hidden = !(m.box==='trash'||m.box==='spam');
   document.getElementById('rm-spam').hidden = (m.box==='spam'||m.box==='trash'||m.box==='drafts'||!!m.local);
   document.getElementById('reader-menu').hidden = true;
-  var bodyHtml='';
-  if(m.bodyHtml){
-    bodyHtml=m.bodyHtml;
+  var bodyEl=document.getElementById('r-body');
+  if(m.bodyHtml && !m.local){
+    /* Server mail with a real HTML form: frame the sender's structure
+       in the sandboxed frame. Local drafts keep the direct path below;
+       their HTML is the person's own compose content. */
+    bodyEl.innerHTML='';
+    var fr=document.createElement('iframe');
+    fr.className='mail-frame';
+    fr.setAttribute('sandbox','allow-same-origin');
+    fr.setAttribute('title','Email content');
+    wireMailFrame(fr);
+    fr.srcdoc=fitMailHtml(m.bodyHtml);
+    bodyEl.appendChild(fr);
+  } else if(m.bodyHtml){
+    bodyEl.innerHTML=m.bodyHtml;
   } else if(m.body){
-    m.body.forEach(function(par){ bodyHtml+='<p>'+linkifyText(par)+'</p>'; });
+    var bh='';
+    m.body.forEach(function(par){ bh+='<p>'+linkifyText(par)+'</p>'; });
+    bodyEl.innerHTML=bh;
   } else {
-    bodyHtml='<p>Loading…</p>';
+    bodyEl.innerHTML='<p>Loading…</p>';
   }
-  document.getElementById('r-body').innerHTML=bodyHtml;
   renderThreadSegs(m);
   var rail=document.getElementById('r-rail');
   var atts=(m.attachmentsFull&&m.attachmentsFull.length)?m.attachmentsFull:(m.attachments||[]);
@@ -2214,18 +2369,43 @@ function openMessage(id, resolved){
       var p=personOf(m); m.color=colorFor(p.email||m.email); m.snippet=p.email||m.snippet;
       var qSplit=splitPlainQuote(cleanBodyText(d.body||''));
       m.body=splitParas(qSplit.main);
-      if(!m.body.length && d.html){
-        var qHtml=splitPlainQuote(stripHtml(d.html));
-        m.body=splitParas(qHtml.main);
-        if(qHtml.prev.length) qSplit=qHtml;
+      /* HTML mail keeps its form: when the message carries a real HTML
+         body, the reader frames that structure (see fitMailHtml) and
+         only the newest message's own part goes in the frame. The
+         Worker already splits the quoted history out of its HTML
+         (html arrives quote-free, quoteHtml carries the history); for
+         OpenInbox the same split runs here on its html. Quoted
+         segments from either split join the thread sections as text,
+         de-duplicated against the server's own text segments. */
+      var hq=splitHtmlQuoteClient(d.html||'');
+      var quoteHtml=hq.quote||d.quoteHtml||'';
+      if(hq.main && /<[a-z][^>]*>/i.test(hq.main) && stripHtml(hq.main).trim()){
+        m.bodyHtml=hq.main;
+        if(!m.body.length) m.body=splitParas(splitPlainQuote(stripHtml(hq.main)).main);
+      } else {
+        m.bodyHtml=null;
+        if(!m.body.length && d.html){
+          var qHtml=splitPlainQuote(stripHtml(d.html));
+          m.body=splitParas(qHtml.main);
+          if(qHtml.prev.length) qSplit=qHtml;
+        }
       }
       m.prevSegs=(d.prev||[]).map(function(s){ return {date:s.date||'', paras:splitParas(s.text||'')}; });
       var qSeen={};
       m.prevSegs.forEach(function(sg){ qSeen[sg.paras.join('\n').replace(/\s+/g,' ').trim().toLowerCase()]=1; });
-      qSplit.prev.forEach(function(sg){
-        var key=(sg.text||'').replace(/\s+/g,' ').trim().toLowerCase();
-        if(key && !qSeen[key]){ m.prevSegs.push({date:sg.date||'', paras:splitParas(sg.text)}); qSeen[key]=1; }
-      });
+      function addQuoteSegs(segs){
+        segs.forEach(function(sg){
+          var key=(sg.text||'').replace(/\s+/g,' ').trim().toLowerCase();
+          if(key && !qSeen[key]){ m.prevSegs.push({date:sg.date||'', paras:splitParas(sg.text)}); qSeen[key]=1; }
+        });
+      }
+      addQuoteSegs(qSplit.prev);
+      if(quoteHtml){
+        var qTxt=splitPlainQuote(stripHtml(quoteHtml));
+        var qSegs=[];
+        if(qTxt.main && qTxt.main.trim()) qSegs.push({date:'', text:qTxt.main});
+        addQuoteSegs(qSegs.concat(qTxt.prev));
+      }
       m.oiId=d.oiId||null;
       m.messageId=d.messageId||'';
       m.references=d.references||[];
@@ -2505,9 +2685,27 @@ document.getElementById('acct-create-toggle').addEventListener('click', function
   f.hidden=!f.hidden;
   if(!f.hidden) document.getElementById('create-local').focus();
 });
+/* The create form's address field holds only the name the person wants;
+   "@mails.bjvfi.com" sits on the field as a fixed suffix, never typed.
+   If a full address gets pasted in anyway, only the part before the @
+   is kept, so the domain can never double. */
+function createLocalPart(v){
+  v=String(v||'').trim().toLowerCase();
+  var at=v.indexOf('@');
+  if(at>-1) v=v.slice(0,at);
+  /* A full address typed in letter by letter loses its @ to the live
+     cleanup above and leaves the domain stuck to the name; strip a
+     trailing copy of the domain too, so the name alone always wins. */
+  v=v.replace(/mails\.bjvfi\.com$/,'');
+  return v.trim();
+}
+document.getElementById('create-local').addEventListener('input', function(){
+  var cleaned=createLocalPart(this.value);
+  if(cleaned!==this.value) this.value=cleaned;
+});
 document.getElementById('create-mailbox-btn').addEventListener('click', function(){
   var name=document.getElementById('create-name').value.trim();
-  var local=document.getElementById('create-local').value.trim().toLowerCase();
+  var local=createLocalPart(document.getElementById('create-local').value);
   var pass=document.getElementById('create-pass').value;
   var err=document.getElementById('create-err');
   if(!local){ err.textContent='Enter the address name.'; document.getElementById('create-local').focus(); return; }
@@ -2524,7 +2722,7 @@ document.getElementById('create-mailbox-btn').addEventListener('click', function
     toast('Mailbox created: '+address);
   }).catch(function(er){
     btn.disabled=false;
-    err.textContent=er.message;
+    err.textContent=cleanErr(er);
   });
 });
 document.getElementById('add-account-btn').addEventListener('click', function(){
@@ -2543,7 +2741,7 @@ document.getElementById('add-account-btn').addEventListener('click', function(){
     startSession(res, name||undefined);
     toast('Account added: '+email);
   }).catch(function(er){
-    err.textContent=er.message;
+    err.textContent=cleanErr(er);
     if(er.needAppPassword && er.appPassword){
       var l=document.getElementById('add-applink');
       l.textContent=er.appPassword.label; l.href=er.appPassword.url; l.hidden=false;
@@ -2760,6 +2958,67 @@ document.getElementById('set-appearance').addEventListener('click', function(){
   savePrefs();
   toast('Appearance: '+appearanceOptions[appIdx]);
 });
+/* Change password, in Settings under Account. What the row does follows
+   the account type, honestly. For a mails.bjvfi.com account it is a real
+   change on the mail system: current password plus new password through
+   OpenInbox's account route, and the system keeps this session signed
+   in afterwards (its other sessions are the ones signed out). For a
+   mailbox served by the bjvfi-mail Worker, the app cannot change the
+   password on that provider's server, so the row reads "Update
+   password": it takes the password the person now uses with their
+   provider and proves it against the server first, and only then does
+   this app start using it, replacing the saved session. Google
+   accounts have no password in this app at all, so the row is hidden
+   for them rather than pretending. */
+function pwKind(){
+  var email=currentAccountId;
+  if(!email || !SESSIONS[email]) return '';
+  if(isOiEmail(email)) return 'oi';
+  if(SESSIONS[email].provider==='Google') return 'google';
+  return 'imap';
+}
+function refreshPwRow(){
+  var row=document.getElementById('set-password');
+  var ed=document.getElementById('pw-editor');
+  if(!row||!ed) return;
+  var kind=pwKind();
+  row.hidden = !kind || kind==='google';
+  if(row.hidden){ ed.hidden=true; return; }
+  row.firstChild.textContent = kind==='oi' ? 'Change password' : 'Update password';
+  document.getElementById('pw-current').hidden = kind!=='oi';
+  document.getElementById('pw-save').textContent = kind==='oi' ? 'Save password' : 'Update password';
+}
+document.getElementById('set-password').addEventListener('click', function(){
+  var ed=document.getElementById('pw-editor');
+  ed.hidden=!ed.hidden;
+  if(!ed.hidden) document.getElementById(pwKind()==='oi'?'pw-current':'pw-next').focus();
+});
+document.getElementById('pw-save').addEventListener('click', function(){
+  var email=currentAccountId;
+  var kind=pwKind();
+  var err=document.getElementById('pw-err');
+  var cur=document.getElementById('pw-current').value;
+  var next=document.getElementById('pw-next').value;
+  if(kind==='oi' && !cur){ err.textContent='Enter your current password.'; document.getElementById('pw-current').focus(); return; }
+  if(!next){ err.textContent='Enter the new password.'; document.getElementById('pw-next').focus(); return; }
+  err.textContent='';
+  var btn=this; btn.disabled=true;
+  function done(msg){
+    btn.disabled=false;
+    document.getElementById('pw-current').value='';
+    document.getElementById('pw-next').value='';
+    document.getElementById('pw-editor').hidden=true;
+    toast(msg);
+  }
+  function fail(er){ btn.disabled=false; err.textContent=cleanErr(er); }
+  if(kind==='oi'){
+    oiFetch('/account/password',{method:'POST',body:{current:cur,next:next}}).then(function(){ done('Password changed'); }).catch(fail);
+  } else if(kind==='imap'){
+    apiLogin(email, next).then(function(res){ startSession(res); done('Password updated'); }).catch(fail);
+  } else {
+    btn.disabled=false;
+  }
+});
 document.getElementById('set-profile-btn').addEventListener('click', function(){
   var a=acct(); if(a) toast(a.name+' · '+a.email);
 });
@@ -2841,7 +3100,7 @@ document.getElementById('signin-form').addEventListener('submit', function(e){
     startSession(res);
     toast('Signed in as '+email);
   }).catch(function(er){
-    err.textContent=er.message;
+    err.textContent=cleanErr(er);
     if(er.needAppPassword && er.appPassword){
       var l=document.getElementById('si-applink');
       l.textContent=er.appPassword.label; l.href=er.appPassword.url; l.hidden=false;
