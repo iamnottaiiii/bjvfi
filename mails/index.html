@@ -399,6 +399,11 @@ html[data-theme="dark"] .acct-drop,html[data-theme="dark"] .drawer{background:tr
 .create-addr{display:flex;align-items:center;width:100%;height:48px;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);padding:0 13px;margin-bottom:8px}
 .create-addr input{flex:1;width:auto;min-width:0;height:100%;background:transparent;border:0;outline:0;padding:0;margin:0}
 .create-addr .create-suffix{color:var(--ink2);font-size:15px;white-space:nowrap}
+/* Create a mailbox, domain choice: two glass pills, the picked one in
+   gold. The suffix on the address field follows the pick. */
+.create-domains{display:flex;gap:8px;margin-bottom:8px}
+.create-domains button{flex:1;height:40px;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;color:var(--ink);font-size:14px;cursor:pointer}
+.create-domains button.picked{background:var(--gold);color:#1a1d21;font-weight:700}
 /* Change password editor in Settings, same field language as the
    account forms. */
 .pw-editor input{width:100%;height:48px;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;padding:0 13px;outline:0;margin-bottom:8px;color:var(--ink)}
@@ -532,10 +537,14 @@ html[data-theme="dark"] .toast,html[data-theme="dark"] .undo-toast{background:rg
         </div>
         <button class="acct-action" id="acct-create-toggle" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Create a mailbox</button>
         <div class="add-form" id="create-form" hidden>
-          <p class="acct-label">New mailbox on mails.bjvfi.com</p>
+          <p class="acct-label">New mailbox</p>
           <p class="add-err" id="create-err"></p>
           <input type="text" id="create-name" placeholder="Name (optional)" autocomplete="name">
-          <div class="create-addr"><input type="text" id="create-local" placeholder="Address name" autocomplete="off"><span class="create-suffix">@mails.bjvfi.com</span></div>
+          <div class="create-domains" id="create-domains">
+            <button type="button" data-domain="mails.bjvfi.com" class="picked">@mails.bjvfi.com</button>
+            <button type="button" data-domain="mail.bjvfi.com">@mail.bjvfi.com</button>
+          </div>
+          <div class="create-addr"><input type="text" id="create-local" placeholder="Address name" autocomplete="off"><span class="create-suffix" id="create-suffix">@mails.bjvfi.com</span></div>
           <input type="password" id="create-pass" placeholder="Password" autocomplete="new-password">
           <button class="go" id="create-mailbox-btn" type="button">Create mailbox</button>
         </div>
@@ -845,7 +854,7 @@ function cleanErr(e){
    treated as expired, so each OpenInbox account signs in once more. */
 var OI_BOX={};
 var OI_USER='';
-function isOiEmail(email){ return /@mails\.bjvfi\.com$/i.test(String(email||'').trim()); }
+function isOiEmail(email){ return /@mails?\.bjvfi\.com$/i.test(String(email||'').trim()); }
 function oiToken(email){
   var s=SESSIONS[email];
   var t=s&&s.token;
@@ -931,8 +940,21 @@ function oiRole(email){
   var s=SESSIONS[email];
   return (s&&s.role)||'';
 }
-function oiProvision(localPart, displayName, password){
-  return oiFetch(currentAccountId,'/admin/provision-mailbox',{method:'POST',body:{localPart:localPart, displayName:displayName||undefined, password:password}});
+var OI_DOMAIN_IDS=null;
+function oiDomainId(domain){
+  if(OI_DOMAIN_IDS && OI_DOMAIN_IDS[domain]) return Promise.resolve(OI_DOMAIN_IDS[domain]);
+  return oiFetch(currentAccountId,'/admin/domains').then(function(list){
+    OI_DOMAIN_IDS={};
+    (list||[]).forEach(function(d){ if(d && d.name) OI_DOMAIN_IDS[String(d.name).toLowerCase()]=d.id; });
+    return OI_DOMAIN_IDS[domain]||null;
+  }).catch(function(){ return null; });
+}
+function oiProvision(localPart, displayName, password, domain){
+  return oiDomainId(domain).then(function(domainId){
+    var body={localPart:localPart, displayName:displayName||undefined, password:password};
+    if(domainId) body.domainId=domainId;
+    return oiFetch(currentAccountId,'/admin/provision-mailbox',{method:'POST',body:body});
+  });
 }
 function updateCreateVisibility(){
   var btn=document.getElementById('acct-create-toggle');
@@ -2727,17 +2749,26 @@ document.getElementById('acct-create-toggle').addEventListener('click', function
   if(!f.hidden) document.getElementById('create-local').focus();
 });
 /* The create form's address field holds only the name the person wants;
-   "@mails.bjvfi.com" sits on the field as a fixed suffix, never typed.
-   If a full address gets pasted in anyway, only the part before the @
-   is kept, so the domain can never double. */
+   the picked domain ("@mails.bjvfi.com" or "@mail.bjvfi.com") sits on
+   the field as a fixed suffix, never typed. If a full address gets
+   pasted in anyway, only the part before the @ is kept, so the domain
+   can never double. */
+var CREATE_DOMAIN='mails.bjvfi.com';
+document.getElementById('create-domains').addEventListener('click', function(ev){
+  var b=ev.target.closest('button[data-domain]');
+  if(!b) return;
+  CREATE_DOMAIN=b.getAttribute('data-domain');
+  this.querySelectorAll('button').forEach(function(x){ x.classList.toggle('picked', x===b); });
+  document.getElementById('create-suffix').textContent='@'+CREATE_DOMAIN;
+});
 function createLocalPart(v){
   v=String(v||'').trim().toLowerCase();
   var at=v.indexOf('@');
   if(at>-1) v=v.slice(0,at);
   /* A full address typed in letter by letter loses its @ to the live
      cleanup above and leaves the domain stuck to the name; strip a
-     trailing copy of the domain too, so the name alone always wins. */
-  v=v.replace(/mails\.bjvfi\.com$/,'');
+     trailing copy of either domain too, so the name alone always wins. */
+  v=v.replace(/mails?\.bjvfi\.com$/,'');
   return v.trim();
 }
 document.getElementById('create-local').addEventListener('input', function(){
@@ -2753,9 +2784,9 @@ document.getElementById('create-mailbox-btn').addEventListener('click', function
   if(!pass){ err.textContent='Enter a password for the new mailbox.'; document.getElementById('create-pass').focus(); return; }
   err.textContent='';
   var btn=this; btn.disabled=true;
-  oiProvision(local, name, pass).then(function(res){
+  oiProvision(local, name, pass, CREATE_DOMAIN).then(function(res){
     btn.disabled=false;
-    var address=(res&&res.address)||(local+'@mails.bjvfi.com');
+    var address=(res&&res.address)||(local+'@'+CREATE_DOMAIN);
     document.getElementById('create-name').value='';
     document.getElementById('create-local').value='';
     document.getElementById('create-pass').value='';
