@@ -945,9 +945,34 @@ var OI_ACTIONS={
   'delete':function(email, body){ return oiAction(email, body.uid, body.mailbox==='trash'?'delete':'trash'); },
   move:function(email, body){
     var a = body.to==='trash' ? 'trash' : (body.to==='inbox' ? 'inbox' : (body.to==='spam' ? 'spam' : 'archive'));
-    return oiAction(email, body.uid, a);
+    var done = oiAction(email, body.uid, a);
+    // Spam is a sender filter (Michae's rule): moving a message from the
+    // Inbox to Spam creates an OpenInbox filter that routes all future mail
+    // from that sender straight to Spam, on the server, so it holds outside
+    // this app too. Restoring from Spam to the Inbox deletes that filter.
+    var sender = (body.fromEmail||'').toLowerCase();
+    if(!sender) return done;
+    if(a==='spam' && body.mailbox==='inbox') return done.then(function(){ return oiSpamFilter(email, sender, true); });
+    if(a==='inbox' && body.mailbox==='spam') return done.then(function(){ return oiSpamFilter(email, sender, false); });
+    return done;
   }
 };
+// Create or remove the server-side sender-to-spam filter for an OpenInbox
+// mailbox. Best effort: a filter failure never fails the move itself.
+function oiSpamFilter(email, sender, on){
+  return oiBoxId(email).then(function(boxId){
+    return oiFetch('/mailboxes/'+boxId+'/filters', {}).then(function(rows){
+      var mine = (rows||[]).filter(function(f){
+        return f && f.conditions && (f.conditions.from||'').toLowerCase()===sender && f.actions && f.actions.folder==='spam';
+      });
+      if(on){
+        if(mine.length) return true;
+        return oiFetch('/mailboxes/'+boxId+'/filters', {method:'POST', body:{name:'Spam: '+sender, conditions:{match:'all', from:sender}, actions:{folder:'spam'}, enabled:true}}).then(function(){ return true; });
+      }
+      return Promise.all(mine.map(function(f){ return oiFetch('/filters/'+f.id, {method:'DELETE'}); })).then(function(){ return true; });
+    });
+  }).catch(function(){ return false; });
+}
 
 /* ---------- preferences (bjvfi_mail_prefs) ---------- */
 var PREFS={};
@@ -2196,7 +2221,7 @@ function moveCurrent(box, label){
   show('list'); setBox(box);
   toast('Moved to '+label);
   if(!m.local){
-    api('move',{mailbox:from, uid:m.uid, to:box})
+    api('move',{mailbox:from, uid:m.uid, to:box, fromEmail:(m.email||'')})
       .then(function(){ loadCounts().catch(function(){}); loadBox(box, true); })
       .catch(function(e){ toast(e.message); });
   }
@@ -3002,6 +3027,115 @@ buildAccounts();
   };
   if(notificationsOn) setTimeout(pushSync, 1200);
 
+  /* ---------- Sender spam filtering for IMAP accounts ----------
+     Spam means the sender does not come back (Michae's rule). OpenInbox
+     accounts filter on the server and Gmail accounts in the Worker; the
+     Business Identity IMAP server has no filter mechanism, so for IMAP
+     accounts the block list lives on this device and the app routes a
+     blocked sender's mail out of the Inbox into Spam whenever it syncs.
+     That is the honest limit for this account type: it holds where the app
+     runs, not on the server. The message itself never leaves the server
+     Inbox, only its place in this app changes, so every action on a
+     rerouted message still uses its real folder. */
+  var BLOCKED = {};
+  try{ BLOCKED = JSON.parse(localStorage.getItem('bjvfi_mail_blocked') || '{}') || {}; }catch(e){ BLOCKED = {}; }
+  var NB_SNAP = {};
+  function isImapAccount(id){ return !!id && !isOiEmail(id) && !(SESSIONS[id] && SESSIONS[id].provider === 'Google'); }
+  function blockedSave(){ try{ localStorage.setItem('bjvfi_mail_blocked', JSON.stringify(BLOCKED)); }catch(e){} }
+  function blockedAdd(id, sender){ if(!BLOCKED[id]) BLOCKED[id] = []; if(BLOCKED[id].indexOf(sender) < 0){ BLOCKED[id].push(sender); blockedSave(); } }
+  function blockedRemove(id, sender){ if(BLOCKED[id]){ BLOCKED[id] = BLOCKED[id].filter(function(x){ return x !== sender; }); blockedSave(); } }
+  function routeBlocked(){
+    var id = currentAccountId;
+    if(!isImapAccount(id)) return;
+    var blocked = BLOCKED[id] || [];
+    MESSAGES.forEach(function(m){
+      if(msgAcct(m) !== id) return;
+      m.rerouted = (m.box === 'inbox' && blocked.indexOf((m.email || '').toLowerCase()) > -1);
+    });
+    var snap = NB_SNAP[id];
+    if(snap){
+      var t = 0, u = 0;
+      MESSAGES.forEach(function(m){ if(msgAcct(m) === id && m.rerouted){ t++; if(m.unread) u++; } });
+      COUNTS = JSON.parse(JSON.stringify(snap));
+      if(COUNTS.inbox){ COUNTS.inbox.total = Math.max(0, (COUNTS.inbox.total || 0) - t); COUNTS.inbox.unread = Math.max(0, (COUNTS.inbox.unread || 0) - u); }
+      if(!COUNTS.spam) COUNTS.spam = { total: 0, unread: 0 };
+      COUNTS.spam.total = (COUNTS.spam.total || 0) + t;
+      COUNTS.spam.unread = (COUNTS.spam.unread || 0) + u;
+      updateCounts();
+    }
+  }
+  // Snapshot the server counts for the current account whenever they arrive,
+  // so routeBlocked can re-derive the folder counts after rerouting.
+  var _apiNB = api;
+  api = function(action, body, token){
+    var acct = token !== undefined ? acctEmailForToken(token) : currentAccountId;
+    return _apiNB(action, body, token).then(function(d){
+      if(d && acct && acct === currentAccountId){
+        if(action === 'counts' && d.inbox) NB_SNAP[acct] = JSON.parse(JSON.stringify(d));
+        if(action === 'list' && d.counts && d.counts.inbox) NB_SNAP[acct] = JSON.parse(JSON.stringify(d.counts));
+      }
+      return d;
+    });
+  };
+  var _loadBoxNB = loadBox;
+  loadBox = function(box, force){
+    var r = _loadBoxNB(box, force);
+    if(r && r.then) return r.then(function(v){ routeBlocked(); return v; });
+    routeBlocked();
+    return r;
+  };
+  // In the Spam view, rerouted messages appear alongside the real Spam;
+  // in the Inbox they are hidden.
+  var _currentListNB = currentList;
+  currentList = function(){
+    var list = _currentListNB();
+    if(!isImapAccount(currentAccountId)) return list;
+    if(currentBox === 'inbox') return list.filter(function(m){ return !m.rerouted; });
+    if(currentBox === 'spam'){
+      var saved = currentBox;
+      currentBox = 'inbox';
+      var rerouted = _currentListNB().filter(function(m){ return m.rerouted; });
+      currentBox = saved;
+      return rerouted.concat(list);
+    }
+    return list;
+  };
+  // A rerouted message opened from Spam offers Move to Inbox (the restore),
+  // not Spam.
+  var _fillReaderNB = fillReader;
+  fillReader = function(m){
+    var r = _fillReaderNB(m);
+    if(m && m.rerouted){
+      var ri = document.getElementById('rm-inbox'), rs = document.getElementById('rm-spam');
+      if(ri) ri.hidden = false;
+      if(rs) rs.hidden = true;
+    }
+    return r;
+  };
+  var _moveCurrentNB = moveCurrent;
+  moveCurrent = function(box, label){
+    var m = currentMsg;
+    if(m && m.rerouted && box === 'inbox'){
+      blockedRemove(currentAccountId, (m.email || '').toLowerCase());
+      m.rerouted = false;
+      currentMsg = null;
+      show('list'); setBox('inbox');
+      toast('Moved to Inbox');
+      routeBlocked(); render();
+      return;
+    }
+    var id = currentAccountId;
+    var fromBox = m ? m.box : '';
+    var sender = m ? (m.email || '').toLowerCase() : '';
+    var r = _moveCurrentNB(box, label);
+    if(m && sender && isImapAccount(id)){
+      if(box === 'spam' && fromBox === 'inbox') blockedAdd(id, sender);
+      if(box === 'inbox' && fromBox === 'spam') blockedRemove(id, sender);
+      routeBlocked();
+    }
+    return r;
+  };
+
   /* ---------- Last-account removal fix ----------
      Removing an account must work down to zero: no stale bjvfi_mail_last pointer,
      no leftover session, and the OpenInbox cookie session logged out even when the
@@ -3027,6 +3161,8 @@ buildAccounts();
     var finish = function(){
       _removeAccount(id);
       delete NB[id]; delete NB_SEEN[id];
+      delete BLOCKED[id]; blockedSave();
+      delete NB_SNAP[id];
       fixLastPointer();
     };
     if(isOiEmail(id)){
