@@ -261,6 +261,7 @@
   .pv-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 12px}
   .pv-tab{height:34px;padding:0 14px;border-radius:999px;background:var(--glass);color:var(--ink);font-weight:600;font-size:13.5px}
   .pv-tab.on{background:var(--gold);color:#191919}
+  .pv-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:12.5px;line-height:1.6;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
   .pv-load{display:flex;flex-direction:column;align-items:center;gap:14px;padding:52px 0;color:var(--ink)}
   .pv-fail{padding:38px 8px;text-align:center}
   .pv-fail p{margin:0 0 16px;font-size:15.5px}
@@ -2716,15 +2717,22 @@ function attachKind(a){
   if(ext==='docx' || t==='application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'docx';
   if(ext==='xlsx' || ext==='xls' || ext==='csv' || t==='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || t==='application/vnd.ms-excel' || t==='text/csv') return 'sheet';
   if(ext==='pptx' || t==='application/vnd.openxmlformats-officedocument.presentationml.presentation') return 'slides';
+  /* HTML files and plain text or code files preview as source: the
+     viewer shows their text, monospaced and wrapped, set through
+     textContent only, so an HTML attachment's code is read, never
+     rendered as a page and never run. */
+  if(ext==='html' || ext==='htm' || t==='text/html') return 'source';
+  if(ext==='txt' || ext==='text' || ext==='log' || ext==='md' || ext==='markdown' || ext==='json' || ext==='xml' || ext==='css' || ext==='js' || t==='text/plain') return 'source';
   /* Legacy binary .doc and .ppt stay 'file' on purpose: there is no
      honest in-app renderer for them, so they get the download tile. */
   return 'file';
 }
-var ATT_KIND_NAMES={photo:'Photo', pdf:'PDF', docx:'Word', sheet:'Spreadsheet', slides:'Slides', file:'File'};
+var ATT_KIND_NAMES={photo:'Photo', pdf:'PDF', docx:'Word', sheet:'Spreadsheet', slides:'Slides', source:'Text', file:'File'};
 function attMeta(a){
   var k=attachKind(a);
   var kindName=ATT_KIND_NAMES[k]||'File';
   if(k==='sheet' && attExt(a)==='csv') kindName='CSV';
+  if(k==='source' && (attExt(a)==='html' || attExt(a)==='htm')) kindName='HTML';
   return kindName+(a&&a.size?' · '+fmtSize(a.size):'');
 }
 function dayLabel(raw){
@@ -3757,7 +3765,7 @@ function dlLimitText(m){ return Math.round(dlCapOf(m)/1048576)+' MB'; }
    mirrors it). Anything past it keeps the download offer, whose cap
    is the 12 MB one above. */
 var PREVIEW_CAP=2621440;
-var PREVIEW_KINDS={photo:1, pdf:1, docx:1, sheet:1, slides:1};
+var PREVIEW_KINDS={photo:1, pdf:1, docx:1, sheet:1, slides:1, source:1};
 function attFetchable(m, a){
   if(!a) return false;
   if(a.data) return true;
@@ -4991,7 +4999,9 @@ function showReaderError(m, e){
    all. Photos render from their data URL; PDFs, Word documents,
    spreadsheets, and slides render from the file's real bytes on the
    device, each with a library loaded lazily the first time that kind
-   is opened (a pinned build each, never part of the app bundle). If
+   is opened (a pinned build each, never part of the app bundle).
+   HTML and plain text or code files render as source text, set
+   through textContent only, never as a live page. If
    a library cannot load or a file cannot be rendered, the viewer
    says so plainly and the Download still offers the file itself.
    Legacy .doc and .ppt are kind 'file': no renderer claims them, so
@@ -5115,6 +5125,21 @@ function renderSheetPreview(media, bytes){
     showSheet(0);
   });
 }
+/* Source view for HTML and plain text or code attachments: the
+   file's text, decoded and set as textContent on a <pre>, so markup
+   shows as readable code and can never become live DOM or run. */
+function renderSourcePreview(media, bytes){
+  var text='';
+  try{ text=new TextDecoder('utf-8').decode(bytes); }
+  catch(e){
+    for(var i=0;i<bytes.length;i++) text+=String.fromCharCode(bytes[i]&0xff);
+  }
+  var pre=document.createElement('pre');
+  pre.className='pv-code';
+  pre.textContent=text;
+  media.innerHTML='';
+  media.appendChild(pre);
+}
 function pptxLibGlobal(){
   var cands=[window.PptxPreview, window.pptxPreview, window.PPTXPreview];
   for(var i=0;i<cands.length;i++) if(cands[i]) return cands[i];
@@ -5158,7 +5183,7 @@ function openViewer(a, m){
     });
     return;
   }
-  if(a.kind==='pdf' || a.kind==='docx' || a.kind==='sheet' || a.kind==='slides'){
+  if(a.kind==='pdf' || a.kind==='docx' || a.kind==='sheet' || a.kind==='slides' || a.kind==='source'){
     pvLoading(media);
     fetchAttBytes(m, a).then(function(d){
       if(!viewerIs(a)) return null;
@@ -5166,6 +5191,7 @@ function openViewer(a, m){
       if(a.kind==='pdf') return renderPdfPreview(media, bytes);
       if(a.kind==='docx') return renderDocxPreview(media, bytes);
       if(a.kind==='sheet') return renderSheetPreview(media, bytes);
+      if(a.kind==='source') return renderSourcePreview(media, bytes);
       return renderSlidesPreview(media, bytes);
     }).then(function(){
       /* Once the bytes are in hand the download exists too, even when
