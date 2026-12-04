@@ -20,6 +20,7 @@
     --glass:rgba(255,255,255,.08);
     --glass-strong:rgba(255,255,255,.08);
     --glass-soft:rgba(255,255,255,.08);
+    --glass-reader:rgba(30,35,45,.05);
     --glass-border:rgba(255,255,255,.55);
     --glass-blur:blur(20px) saturate(1.6);
     --ink:#1a1d21;
@@ -332,7 +333,7 @@
   .undo-btn:active{background:rgba(255,255,255,.14)}
 
   /* ---------- DARK MODE: the same frosted glass, dark ---------- */
-  html[data-theme="dark"]{background:#0a0e14;color-scheme:dark;--glass:rgba(255,255,255,.07);--glass-strong:rgba(255,255,255,.07);--glass-soft:rgba(255,255,255,.07);--glass-border:rgba(255,255,255,.30);--ink:#eceef1;--ink2:#a8aeb6;--ink3:#7e858e;--line:rgba(255,255,255,.13);--shadow:0 4px 24px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.30);--shadow-lg:0 12px 32px rgba(0,0,0,.50);--del:#ff7a6e;--tog:#ffd24d}
+  html[data-theme="dark"]{background:#0a0e14;color-scheme:dark;--glass:rgba(255,255,255,.07);--glass-reader:rgba(0,0,0,.45);--glass-strong:rgba(255,255,255,.07);--glass-soft:rgba(255,255,255,.07);--glass-border:rgba(255,255,255,.30);--ink:#eceef1;--ink2:#a8aeb6;--ink3:#7e858e;--line:rgba(255,255,255,.13);--shadow:0 4px 24px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.30);--shadow-lg:0 12px 32px rgba(0,0,0,.50);--del:#ff7a6e;--tog:#ffd24d}
   html[data-theme="dark"] body{background:#000;background-color:#000}
   html[data-theme="dark"] .group-label{color:#9aa1a9}
   html[data-theme="dark"] .subject{color:#e2e6ea}
@@ -538,7 +539,7 @@ svg[stroke="#3c4043"],svg [stroke="#3c4043"]{stroke:#ccd2da}
    dark chips, where it works on white), the light red, dark icons
    again, and a white number inside the dark thread-count circle.
    Nothing here is dark-scoped, and dark mode is not touched. */
-html[data-theme="light"]{background:#fff;color-scheme:light;--ink:#1a1d21;--ink2:#5f6368;--ink3:#80868b;--line:rgba(30,35,45,.07);--shadow:0 4px 24px rgba(30,35,45,.06),0 1px 3px rgba(30,35,45,.04);--shadow-lg:0 12px 32px rgba(30,35,45,.10);--del:#d93025;--tog:#8a6d00}
+html[data-theme="light"]{background:#fff;color-scheme:light;--ink:#1a1d21;--ink2:#5f6368;--ink3:#80868b;--line:rgba(30,35,45,.07);--shadow:0 4px 24px rgba(30,35,45,.06),0 1px 3px rgba(30,35,45,.04);--shadow-lg:0 12px 32px rgba(30,35,45,.10);--del:#d93025;--tog:#8a6d00;--glass-reader:rgba(30,35,45,.05)}
 html[data-theme="light"] body{background:#fff;background-color:#fff}
 html[data-theme="light"] svg[stroke="#3c4043"],html[data-theme="light"] svg [stroke="#3c4043"]{stroke:#3c4043}
 html[data-theme="light"] .dock-btn{color:#3c4043}
@@ -553,7 +554,7 @@ html[data-theme="light"] .scrim{background:rgba(20,22,26,.16)}
 #thread-list:empty{display:none}
 .thread-cards{display:flex;flex-direction:column;gap:10px}
 .thread-cards[hidden]{display:none!important}
-.thread-sec{background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.thread-sec{background:var(--glass-reader);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
 .thread-head{display:flex;align-items:center;gap:11px;width:100%;padding:12px 14px;text-align:left}
 .thread-head .ava{width:40px;height:40px;font-size:15px;flex:0 0 40px}
 .th-main{flex:1;min-width:0;display:block}
@@ -571,8 +572,13 @@ html[data-theme="dark"] .thread-body a,html[data-theme="dark"] #r-body a{color:#
 /* The open message sits in the same inner container as an expanded
    earlier message: the thread cards' exact fill, radius and padding,
    so every email that opens reads as contained in the same way,
-   instead of spread over the reader card. */
-.reader-main{background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;border-radius:20px;box-shadow:var(--shadow);overflow:hidden;margin-top:14px;padding-top:0}
+   instead of spread over the reader card. Both containers take the
+   reader's own deeper shade (--glass-reader, a step darker than
+   the shared card fill in both themes, his word 2026-12-03 late:
+   darken the second background a bit), so message content sits in
+   a deeper well than the list cards and sheets around it, which
+   keep the shared --glass fill untouched. */
+.reader-main{background:var(--glass-reader);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;border-radius:20px;box-shadow:var(--shadow);overflow:hidden;margin-top:14px;padding-top:0}
 #r-body{padding:14px 16px}
 #r-retry{margin:2px 0 6px}
 /* Structure kept from the sender's HTML, in our typography:
@@ -621,6 +627,43 @@ html[data-theme="light"][data-accent="red"]{--tog:#B3261E}
 html[data-theme="dark"][data-accent="red"]{--tog:#FF7A6E}
 html[data-theme="light"][data-accent="pink"]{--tog:#C2185B}
 html[data-theme="dark"][data-accent="pink"]{--tog:#FF8FBB}
+/* ---------- Pinned heads (Michae, 2026-12-03, late): the list head
+   (account row, mailbox title, search pill, Refresh) used to live
+   inside the scrolling list, so it scrolled away and only came back
+   at the very top. It now floats over the list: scrolling down tucks
+   it away, and the first upward scroll brings it back from any
+   depth; at the top it is always there. Under its translucent glass
+   sits a solid backing of the app's main background (black in dark,
+   white in light), so mail scrolling beneath never shows through
+   the search pill or the buttons. The motion is transform and
+   visibility only, never the blur or the size. The list keeps a top
+   padding fitted by script to the head's real height, so at rest
+   the layout is exactly what it was. In the reader, the back arrow
+   and the three-dots menu are pinned the same way on the same solid
+   backing, always there while the message scrolls under them; the
+   sender row scrolls with the content and Reply and Forward stay
+   at the end of the message, unpinned. ---------- */
+.list-head{position:absolute;top:0;left:0;right:0;z-index:25;background:#fff;transition:transform .26s ease,visibility 0s linear 0s;will-change:transform}
+html[data-theme="dark"] .list-head{background:#000}
+.list-head-in{max-width:680px;margin:0 auto;width:100%;padding:14px 14px 0}
+#view-list.head-hidden .list-head{transform:translateY(-103%);visibility:hidden;pointer-events:none;transition:transform .26s ease,visibility 0s linear .26s}
+.list-wrap{padding-top:118px}
+@media (min-width:700px){
+  .list-head-in{padding-top:22px}
+  .list-wrap{padding-top:126px}
+}
+@media (min-width:900px){
+  .list-head-in{max-width:none;padding-left:30px;padding-right:30px}
+}
+#view-reader .sub-wrap{padding-top:0}
+#view-reader .sub-top{position:sticky;top:0;z-index:34;margin:0 -14px 14px;padding:14px 14px 10px;background:#fff}
+html[data-theme="dark"] #view-reader .sub-top{background:#000}
+@media (min-width:700px){
+  #view-reader .sub-top{padding-top:22px}
+}
+@media (min-width:900px){
+  #view-reader .sub-top{margin-left:-30px;margin-right:-30px;padding-left:30px;padding-right:30px}
+}
 </style>
 </head>
 <body>
@@ -644,7 +687,8 @@ html[data-theme="dark"][data-accent="pink"]{--tog:#FF8FBB}
 
 <!-- ============ MAIL LIST ============ -->
 <section class="view active" id="view-list">
-  <div class="list-wrap">
+  <div class="list-head" id="list-head">
+    <div class="list-head-in">
     <div class="toprow">
       <button class="icon-btn" id="menu-btn" aria-label="Menu">
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#3c4043" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="16" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
@@ -656,7 +700,10 @@ html[data-theme="dark"][data-accent="pink"]{--tog:#FF8FBB}
       <button class="icon-btn" id="refresh-btn" type="button" aria-label="Refresh mailbox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3c4043" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
       <button class="avatar-top" id="avatar-btn" aria-label="Accounts" aria-haspopup="true">M</button>
     </div>
-
+    <div class="box-title"><h2 id="box-heading">Inbox</h2><span id="box-count"></span></div>
+    </div>
+  </div>
+  <div class="list-wrap" id="list-wrap">
     <div class="acct-backdrop" id="acct-backdrop" hidden></div>
     <div class="acct-drop" id="acct-drop" hidden role="menu" aria-label="Accounts">
       <button class="sheet-close" id="drop-close" type="button" aria-label="Close accounts"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button>
@@ -683,7 +730,6 @@ html[data-theme="dark"][data-accent="pink"]{--tog:#FF8FBB}
       </div>
     </div>
 
-    <div class="box-title"><h2 id="box-heading">Inbox</h2><span id="box-count"></span></div>
     <div id="groups"></div>
   </div>
 
@@ -962,6 +1008,39 @@ var API='https://bjvfi-mail.iamnottaiii.workers.dev';
 var SESSIONS={};
 try{SESSIONS=JSON.parse(localStorage.getItem('bjvfi_mail_sessions')||'{}')||{};}catch(e){SESSIONS={};}
 function saveSessions(){try{localStorage.setItem('bjvfi_mail_sessions',JSON.stringify(SESSIONS));}catch(e){}}
+/* Merge cleanup (2026-12-03): an address can hold two sessions from the
+   migration, an IMAP one and an own-system one (the two contact@bjvfi.com
+   entries). The own-system mailbox now holds the full history, so when
+   both exist for one address the IMAP session is the stale twin: drop it
+   and the address appears once. Google sessions are never touched, and
+   nothing is dropped unless an own-system session exists alongside. */
+function dropStaleImapTwins(){
+  function typ(k){
+    if(/#oi$/.test(k)) return 'oi';
+    if(/#imap$/.test(k)) return 'imap';
+    if(/#google$/.test(k)) return 'google';
+    var s=SESSIONS[k]||{};
+    if(s.type) return s.type;
+    if(s.provider==='OpenInbox') return 'oi';
+    if(s.provider==='Google') return 'google';
+    return 'imap';
+  }
+  var groups={};
+  Object.keys(SESSIONS).forEach(function(k){
+    var em=String(k).replace(/#(oi|imap|google)$/,'');
+    (groups[em]=groups[em]||[]).push(k);
+  });
+  var changed=false;
+  Object.keys(groups).forEach(function(em){
+    var ks=groups[em];
+    if(ks.length<2) return;
+    var hasOi=ks.some(function(k){ return typ(k)==='oi'; });
+    if(!hasOi) return;
+    ks.forEach(function(k){ if(typ(k)==='imap'){ delete SESSIONS[k]; changed=true; } });
+  });
+  if(changed) saveSessions();
+}
+dropStaleImapTwins();
 function curToken(){var s=SESSIONS[currentAccountId]; return s?s.token:'';}
 function acctEmailForToken(token){
   var emails=Object.keys(SESSIONS);
@@ -3187,7 +3266,9 @@ function stripHtml(html){
    their own lines, and a button stands on its own line as a link.
    One walker serves both readers of the HTML: token mode (the
    reader body, where inline images and styled links ride through
-   as tokens and headings carry a level token) and plain mode
+   as tokens, headings carry a level token, and bold/italic rides
+   as emphasis tokens the renderer turns into real bold and
+   italic in our type) and plain mode
    (stripHtml: the same structure as pure text, for quote reading
    and emptiness checks). A photo inside an email is content, not
    markup: in token mode it is kept as an image, in place, sitting
@@ -3243,6 +3324,8 @@ function htmlToText(html, tokenMode){
         }
         continue;
       }
+      if(tokenMode&&(tag==='B'||tag==='STRONG')){ cur+='\u0001B\u0001'; walk(n); cur+='\u0001/B\u0001'; continue; }
+      if(tokenMode&&(tag==='I'||tag==='EM')){ cur+='\u0001I\u0001'; walk(n); cur+='\u0001/I\u0001'; continue; }
       if(tag==='A' && tokenMode){
         var href=n.getAttribute('href')||'';
         var words=(n.textContent||'').replace(/\s+/g,' ').trim();
@@ -3326,7 +3409,7 @@ function inlineImagesOf(html){
    same paragraphs with the images interleaved in place; link tokens
    ride inside the block text and the renderer expands them). */
 function linkTokenText(seg, links){
-  return seg.replace(/\u0001H\d\u0001/g,'').replace(/\u0001LINK(\d+)\u0001/g, function(_, n){
+  return seg.replace(/\u0001H\d\u0001/g,'').replace(/\u0001\/?[BI]\u0001/g,'').replace(/\u0001LINK(\d+)\u0001/g, function(_, n){
     var l=links[parseInt(n,10)];
     return l?l.text:'';
   });
@@ -3358,16 +3441,29 @@ function parasAndBlocks(text, imgs, links){
 }
 function renderBlockText(text, links){
   links=links||[];
-  var parts=String(text||'').split(LINK_TOKEN_RE);
-  var out='';
-  for(var i=0;i<parts.length;i++){
-    if(i%2===1){
-      var l=links[parseInt(parts[i],10)];
-      if(l) out+='<a href="'+escAttr(l.href)+'" target="_blank" rel="noopener noreferrer">'+esc(l.text)+'</a>';
-    } else {
-      out+=linkifyText(parts[i]);
-    }
+  var parts=String(text||'').split(/(\u0001LINK\d+\u0001|\u0001B\u0001|\u0001\/B\u0001|\u0001I\u0001|\u0001\/I\u0001)/);
+  var out='', stack=[];
+  function closeTo(tag){
+    var at=stack.lastIndexOf(tag);
+    if(at<0) return;
+    while(stack.length>at) out+='</'+stack.pop()+'>';
   }
+  for(var i=0;i<parts.length;i++){
+    var p=parts[i];
+    if(!p) continue;
+    var lm=p.match(/^\u0001LINK(\d+)\u0001$/);
+    if(lm){
+      var l=links[parseInt(lm[1],10)];
+      if(l) out+='<a href="'+escAttr(l.href)+'" target="_blank" rel="noopener noreferrer">'+esc(l.text)+'</a>';
+      continue;
+    }
+    if(p==='\u0001B\u0001'){ stack.push('strong'); out+='<strong>'; continue; }
+    if(p==='\u0001/B\u0001'){ closeTo('strong'); continue; }
+    if(p==='\u0001I\u0001'){ stack.push('em'); out+='<em>'; continue; }
+    if(p==='\u0001/I\u0001'){ closeTo('em'); continue; }
+    out+=linkifyText(p);
+  }
+  while(stack.length) out+='</'+stack.pop()+'>';
   return out;
 }
 /* The attachment behind an inline image, matched the way the source
@@ -3758,20 +3854,31 @@ function loadMessageBody(m){
       var p=personOf(m); m.color=colorFor(p.email||m.email); m.snippet=p.email||m.snippet;
       var qSplit=splitPlainQuote(cleanBodyText(d.body||''));
       m.body=splitParas(qSplit.main);
-      /* The body that shows is the text body above (his word,
-         2026-12-03 evening: text again, no framed HTML). When a
-         message arrives with no usable text body, its words are
-         lifted out of its HTML form as text. The HTML side still
-         earns its keep for two jobs: locating the quoted history,
-         and carrying the inline images, which the text view keeps
-         as images in place (m.bodyBlocks; m.body stays pure text).
-         The Worker already splits the history out of its HTML (html
-         arrives quote-free, quoteHtml carries the history); for
-         OpenInbox the same split runs here on its html
-         (splitHtmlQuoteClient finds the boundary, the quote side is
-         then read as text). Quoted segments from either split join
-         the thread sections as text, de-duplicated against the
-         server's own text segments. */
+      /* Which form of the message shows (his word, 2026-12-03
+         evening, refined late that night): the words always show
+         as text on our background, never as the sender's framed
+         HTML. But when a message HAS an HTML form, the displayed
+         words are read out of that form through the structured
+         walker (see the htmlShown pass below), because the
+         auto-generated text form of designed mail is hard-wrapped
+         at ~70 columns and carries the sender's bracket
+         placeholders ([image: ...], <raw urls>, *asterisk*
+         emphasis): preferring it made designed mail read as a
+         narrow mangled column, signature logo as text and all
+         (the Twilio mail he screenshotted). The plain form is
+         the display only for mail with no HTML form, and pure
+         plain-text mail renders exactly as it always has. The
+         HTML side also locates the quoted history: the Worker
+         already splits the history out of its HTML (html arrives
+         quote-free, quoteHtml carries the history); for OpenInbox
+         the same split runs here on its html
+         (splitHtmlQuoteClient finds the boundary, the quote side
+         is then read as text). Quoted segments from either split
+         join the thread sections as text, de-duplicated against
+         the server's own text segments. m.body stays pure text
+         on every path (parasAndBlocks reads tokens back to
+         words), so replies and forwards carry clean words,
+         never placeholders or raw addresses. */
       m.bodyHtml=null;
       m.bodyBlocks=null;
       m.bodyLinks=null;
@@ -3785,11 +3892,38 @@ function loadMessageBody(m){
       var quoteHtml=d.quoteHtml||hq.quote||'';
       function tokenFree(segs, links){
         return segs.map(function(sg){
-          var t=String(sg.text||'').replace(/\u0001IMG\d+\u0001/g,'').replace(/\u0001H\d\u0001/g,'');
+          var t=String(sg.text||'').replace(/\u0001IMG\d+\u0001/g,'').replace(/\u0001H\d\u0001/g,'').replace(/\u0001\/?[BI]\u0001/g,'');
           return {date:sg.date, fromName:sg.fromName||'', fromEmail:sg.fromEmail||'', text:linkTokenText(t, links||[])};
         });
       }
-      if(!m.body.length && hq.main && stripHtml(hq.main).trim()){
+      /* The HTML form shows when the message has one (see the
+         rule at the top of this function): its words are read
+         through the structured walker, so paragraphs flow at the
+         card's width, emphasis is real bold and italic, links
+         show their own words, and signature and inline images
+         are images in place, never bracket placeholder text.
+         The walker's text still goes through the plain quote
+         split, so history riding inside the HTML (the OpenInbox
+         shape) lands in the thread sections exactly as before.
+         An HTML form whose main side reads as nothing (an empty
+         shell, or a quote with no message of its own) does not
+         take the display: the passes below then decide, as they
+         did before this rule. */
+      var htmlShown=false;
+      if(hq.main){
+        var hwM=htmlWithImageTokens(hq.main);
+        if(hwM.text.trim() || hwM.imgs.length){
+          var mhM=splitPlainQuote(hwM.text);
+          var pbM=parasAndBlocks(mhM.main, hwM.imgs, hwM.links);
+          if(pbM.body.length || pbM.blocks.length){
+            m.body=pbM.body;
+            if(pbM.blocks.length){ m.bodyBlocks=pbM.blocks; m.bodyLinks=hwM.links; }
+            htmlShown=true;
+            if(mhM.prev.length) qSplit={main:qSplit.main, prev:qSplit.prev.concat(tokenFree(mhM.prev, hwM.links))};
+          }
+        }
+      }
+      if(!htmlShown && !m.body.length && hq.main && stripHtml(hq.main).trim()){
         var hw=htmlWithImageTokens(hq.main);
         var mh=splitPlainQuote(hw.text);
         var pb=parasAndBlocks(mh.main, hw.imgs, hw.links);
@@ -3797,7 +3931,7 @@ function loadMessageBody(m){
         if(pb.blocks.length){ m.bodyBlocks=pb.blocks; m.bodyLinks=hw.links; }
         if(mh.prev.length) qSplit={main:qSplit.main, prev:qSplit.prev.concat(tokenFree(mh.prev, hw.links))};
       }
-      if(!m.body.length && d.html && !stripHtml(hq.main).trim()){
+      if(!htmlShown && !m.body.length && d.html && !stripHtml(hq.main).trim()){
         var hw2=htmlWithImageTokens(d.html);
         var qHtml=splitPlainQuote(hw2.text);
         var pb2=parasAndBlocks(qHtml.main, hw2.imgs, hw2.links);
@@ -3805,7 +3939,7 @@ function loadMessageBody(m){
         if(pb2.blocks.length){ m.bodyBlocks=pb2.blocks; m.bodyLinks=hw2.links; }
         if(qHtml.prev.length) qSplit={main:qSplit.main, prev:qSplit.prev.concat(tokenFree(qHtml.prev, hw2.links))};
       }
-      if(m.body.length && !m.bodyBlocks && hq.main){
+      if(!htmlShown && m.body.length && !m.bodyBlocks && hq.main){
         /* The text body won, but the HTML form still carries two
            things the text form cannot show on its own: inline
            images, which appear after the text as the same clean
@@ -5558,6 +5692,50 @@ buildAccounts();
   };
   var soBtn = document.getElementById('signout-btn');
   if(soBtn) soBtn.addEventListener('click', function(){ setTimeout(fixLastPointer, 60); });
+})();
+
+/* ---------- Pinned list head: hide on scroll down, return on scroll up ----------
+   The head floats over the list on its solid backing (see the CSS
+   block). A scroll listener on the real scroller (.list-wrap) watches
+   direction: down past a small deadband tucks the head away, any
+   upward move brings it straight back, and at the top it is always
+   shown. The list's top padding is fitted to the head's measured
+   height so the at-rest layout is pixel-identical to the in-flow
+   head it replaces. Entering the list view resets the head to
+   shown, the same reset the account-removal wrapper above applies
+   to show() callers by name. */
+(function(){
+  var view=document.getElementById('view-list');
+  var wrap=document.getElementById('list-wrap');
+  var head=document.getElementById('list-head');
+  if(!view||!wrap||!head) return;
+  var fitted=false;
+  function fit(){
+    var h=head.offsetHeight;
+    if(h>0){ wrap.style.paddingTop=h+'px'; fitted=true; }
+  }
+  fit();
+  window.addEventListener('resize',fit);
+  if(document.fonts&&document.fonts.ready){ document.fonts.ready.then(fit); }
+  var lastY=wrap.scrollTop||0, hidden=false;
+  function setHidden(v){
+    if(v===hidden) return;
+    hidden=v;
+    view.classList.toggle('head-hidden',v);
+  }
+  wrap.addEventListener('scroll',function(){
+    if(!fitted) fit();
+    var y=wrap.scrollTop;
+    if(y<=4) setHidden(false);
+    else if(y>lastY+5&&y>48) setHidden(true);
+    else if(y<lastY-5) setHidden(false);
+    lastY=y;
+  },{passive:true});
+  var _showPinned=show;
+  show=function(v){
+    _showPinned(v);
+    if(v==='list'){ setHidden(false); lastY=wrap.scrollTop||0; fit(); }
+  };
 })();
 </script>
 
