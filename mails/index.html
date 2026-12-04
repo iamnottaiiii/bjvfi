@@ -252,6 +252,10 @@
   .body-card{background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px 22px;margin-top:14px}
   .editor{min-height:220px;outline:0;line-height:1.55;font-size:16px;color:var(--ink)}
   .editor img.inline-photo{max-width:100%;height:auto;border-radius:14px;display:block;margin:8px 0}
+  .spin-svg{animation:spin .8s linear infinite}
+  .chip .cthumb .spin-svg{width:20px;height:20px}
+  .inline-photo-loading{display:flex;align-items:center;justify-content:center;width:120px;height:88px;border-radius:14px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);margin:8px 0}
+  .inline-photo-loading .spin-svg{width:26px;height:26px}
   .reader-body img.inline-photo{max-width:100%;height:auto;border-radius:14px;display:block;margin:10px 0}
   .attach-bar{flex-wrap:wrap}
   .editor:empty::before{content:attr(data-placeholder);color:#9aa0a6;pointer-events:none}
@@ -1339,6 +1343,38 @@ document.getElementById('undo-btn').addEventListener('click', function(){
 var AVSTORE={emails:{},domains:{}};
 try{var avs=localStorage.getItem('bjvfi_mail_avatars'); if(avs) AVSTORE=JSON.parse(avs);}catch(e){}
 function saveAvStore(){try{localStorage.setItem('bjvfi_mail_avatars',JSON.stringify(AVSTORE));}catch(e){}}
+
+/* ---------- attachment previews: cached on the device like avatars ----------
+   The server sends a real preview with a list row (the photo's own
+   EXIF thumbnail, or the photo itself when it is small enough). Small
+   previews are kept here so reopening a mailbox shows them at once,
+   and the server is told which ones the device already holds
+   (haveThumbs) so it does not fetch those parts again. Full-size
+   previews are not cached; they would eat the device storage quota. */
+var THSTORE={};
+try{var ths=localStorage.getItem('bjvfi_mail_thumbs'); if(ths) THSTORE=JSON.parse(ths)||{};}catch(e){}
+function saveThStore(){try{localStorage.setItem('bjvfi_mail_thumbs',JSON.stringify(THSTORE));}catch(e){}}
+function thumbKey(acctId, box, uid){ return acctId+'|'+box+'|'+uid; }
+function cacheThumb(m){
+  if(!m.thumb || m.thumb.length>180000) return;
+  var k=thumbKey(m.acct, m.box, m.uid);
+  if(THSTORE[k] && THSTORE[k].t===m.thumb) return;
+  THSTORE[k]={t:m.thumb, y:m.thumbType||''};
+  var keys=Object.keys(THSTORE);
+  while(keys.length>48){ delete THSTORE[keys.shift()]; keys=Object.keys(THSTORE); }
+  saveThStore();
+}
+function applyCachedThumb(m){
+  if(m.thumb) return;
+  var e=THSTORE[thumbKey(m.acct, m.box, m.uid)];
+  if(e && e.t){ m.thumb=e.t; m.thumbType=e.y||m.thumbType||''; }
+}
+function haveThumbsFor(box){
+  var out={}, prefix=currentAccountId+'|'+box+'|';
+  Object.keys(THSTORE).forEach(function(k){ if(k.indexOf(prefix)===0) out[k.slice(prefix.length)]=1; });
+  MESSAGES.forEach(function(m){ if(m.box===box && m.acct===currentAccountId && m.thumb) out[String(m.uid)]=1; });
+  return Object.keys(out);
+}
 var AVPENDING={};
 function applyAvatar(email,url){
   if(!url) return;
@@ -1508,6 +1544,7 @@ function mapMsg(mm, box){
     body:null, bodyHtml:null, bodyBlocks:null, bodyLinks:null, prevSegs:null, attachmentsFull:null,
     attachments:(mm.attachments||[]).map(attFromList),
     thumb:mm.thumb||'', thumbType:mm.thumbType||'' };
+  applyCachedThumb(m);
   m.time=rowTime(m.dateRaw);
   m.group=dayLabel(m.dateRaw);
   var p=personOf(m);
@@ -1521,6 +1558,7 @@ function mergeBodies(fresh, box){
   fresh.forEach(function(n){
     var o=byUid[n.uid];
     if(o && o.body!==null){ n.body=o.body; n.bodyHtml=o.bodyHtml; n.bodyBlocks=o.bodyBlocks; n.bodyLinks=o.bodyLinks; n.prevSegs=o.prevSegs; n.attachmentsFull=o.attachmentsFull; n.toFull=o.toFull; }
+    if(o && o.thumb && !n.thumb){ n.thumb=o.thumb; n.thumbType=o.thumbType; }
   });
 }
 
@@ -1559,9 +1597,10 @@ function loadCounts(){
 function loadBox(box, force){
   if(!currentAccountId) return Promise.resolve();
   if(LOADED[box] && !force){ render(); return Promise.resolve(); }
-  return api('list',{mailbox:box, limit:50}).then(function(d){
+  return api('list',{mailbox:box, limit:50, haveThumbs:haveThumbsFor(box)}).then(function(d){
     if(d.counts) COUNTS=d.counts;
     var fresh=(d.messages||[]).map(function(mm){ return mapMsg(mm, box); });
+    fresh.forEach(cacheThumb);
     mergeBodies(fresh, box);
     MESSAGES = MESSAGES.filter(function(m){ return m.box!==box || m.local; });
     if(box==='drafts'){ MESSAGES = MESSAGES.filter(function(m){ return !(m.box==='drafts'&&m.local); }); refreshDraftsKeep(fresh); }
@@ -1761,7 +1800,11 @@ function rowPdfHtml(){
 function rowAttachHtml(m){
   var atts=m.attachments||[];
   if(!atts.length) return '';
+  /* The preview box shows the mail's photo when it has one, even when
+     the photo is not the first attachment: the server's preview bytes
+     (m.thumb) belong to that photo. */
   var a=atts[0];
+  for(var ai=0; ai<atts.length; ai++){ if(atts[ai].kind==='photo'){ a=atts[ai]; break; } }
   var inner='';
   var cls='ra-file';
   if(a.kind==='photo'){
@@ -2811,17 +2854,52 @@ function setEditorText(text){
 function editorText(){
   return (editorEl.innerText||'').replace(/\u00a0/g,' ');
 }
+/* Inserts in flight: picking a file starts a read that takes real time
+   for a phone photo. From the moment of the pick until the read lands,
+   the insert is visible (a loading chip for a file, a loading block in
+   the text for a photo) and tracked here, and Send waits for anything
+   still in flight instead of sending without it. */
+var pendingInserts={};
+var pendingSeq=0;
+function trackPending(p){
+  var id='p'+(++pendingSeq);
+  pendingInserts[id]=p;
+  function done(){ delete pendingInserts[id]; }
+  p.then(done, done);
+  return p;
+}
+function pendingCount(){ return Object.keys(pendingInserts).length; }
+function whenInsertsDone(){
+  var ps=Object.keys(pendingInserts).map(function(k){ return pendingInserts[k]; });
+  return Promise.all(ps.map(function(p){ return p.catch(function(){}); }));
+}
+var SPIN_SVG='<svg class="spin-svg" viewBox="0 0 24 24" fill="none" stroke="#FFD24D" stroke-width="2.6" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>';
+function stripLoadingHtml(html){
+  if(!html) return html;
+  var div=document.createElement('div');
+  div.innerHTML=html;
+  var els=div.querySelectorAll('.inline-photo-loading');
+  for(var i=0;i<els.length;i++) els[i].parentNode.removeChild(els[i]);
+  return div.innerHTML;
+}
 function renderAttachList(){
   var elm=document.getElementById('attach-list');
   var html='';
   composeAttachments.forEach(function(a, idx){
+    if(a.loading){
+      html+='<div class="chip loading"><span class="cthumb">'+SPIN_SVG+'</span><span class="cm"><span class="cn" style="display:block">'+esc(a.name)+'</span><span class="cs" style="display:block">'+esc(a.meta||'Adding…')+'</span></span></div>';
+      return;
+    }
     var thumb = a.kind==='photo' && a.url ? '<img src="'+a.url+'" alt="">' :
       (a.kind==='pdf' ? '<span style="background:#d93025;color:#fff;font-size:9px;font-weight:800;border-radius:3px;padding:2px 4px">PDF</span>' :
       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5f6368" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>');
     html+='<div class="chip"><span class="cthumb">'+thumb+'</span><span class="cm"><span class="cn" style="display:block">'+esc(a.name)+'</span><span class="cs" style="display:block">'+esc(a.meta||'')+'</span></span><button type="button" class="cx" data-chip="'+idx+'" aria-label="Remove '+esc(a.name)+'">×</button></div>';
   });
   elm.innerHTML=html;
-  document.getElementById('attach-hint').textContent = composeAttachments.length ? composeAttachments.length+(composeAttachments.length===1?' file attached':' files attached') : 'Photos, PDFs, any file';
+  var loadingN=0;
+  composeAttachments.forEach(function(a){ if(a.loading) loadingN++; });
+  document.getElementById('attach-hint').textContent = loadingN ? 'Adding '+(loadingN===1?'file':loadingN+' files')+'…' :
+    (composeAttachments.length ? composeAttachments.length+(composeAttachments.length===1?' file attached':' files attached') : 'Photos, PDFs, any file');
   var btns=elm.querySelectorAll('[data-chip]');
   for(var i=0;i<btns.length;i++){
     btns[i].addEventListener('click', function(){
@@ -2839,7 +2917,7 @@ function openCompose(prefill){
   document.getElementById('c-from').value = acct() ? acct().email : '';
   document.getElementById('c-to').value = prefill&&prefill.to?prefill.to:'';
   document.getElementById('c-subject').value = prefill&&prefill.subject?prefill.subject:'';
-  if(prefill && prefill.bodyHtml){ editorEl.innerHTML=prefill.bodyHtml; }
+  if(prefill && prefill.bodyHtml){ editorEl.innerHTML=stripLoadingHtml(prefill.bodyHtml); }
   else setEditorText(prefill&&prefill.body?prefill.body:(signatureText?'\n\n--\n'+signatureText:''));
   composeAttachments = (prefill && prefill.attachments) ? prefill.attachments.filter(function(a){ return !!a.data; }).slice() : [];
   renderAttachList();
@@ -2874,9 +2952,9 @@ function composeValues(){
     to: document.getElementById('c-to').value.trim(),
     subject: document.getElementById('c-subject').value.trim(),
     body: editorText().trim(),
-    html: editorEl.innerHTML,
+    html: stripLoadingHtml(editorEl.innerHTML),
     hasPhoto: hasPhoto,
-    bodyHtml: hasPhoto ? editorEl.innerHTML : null
+    bodyHtml: hasPhoto ? stripLoadingHtml(editorEl.innerHTML) : null
   };
 }
 function saveDraft(silent){
@@ -2927,7 +3005,8 @@ function buildSendPayload(){
   walk(editorEl);
   payload.body=parts.join('').replace(/\u00a0/g,' ').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
   if(inls.length) payload.inlineImages=inls.map(function(a,i){ return {name:a.name, type:a.type, data:a.data, cid:'photo'+i+'@bjvfi.com'}; });
-  if(composeAttachments.length) payload.attachments=composeAttachments.map(function(a){ return {name:a.name, type:a.type, data:a.data}; });
+  var readyAtts=composeAttachments.filter(function(a){ return !!a.data; });
+  if(readyAtts.length) payload.attachments=readyAtts.map(function(a){ return {name:a.name, type:a.type, data:a.data}; });
   if(composeReplyOiId) payload.replyOiId=composeReplyOiId;
   if(composeReplyRfc){
     if(composeReplyRfc.id) payload.inReplyTo=composeReplyRfc.id;
@@ -3252,11 +3331,51 @@ function insertInlinePhoto(url, name){
 document.getElementById('insert-photo-btn').addEventListener('click', function(){
   document.getElementById('photo-input').click();
 });
+/* The loading block for an inserted photo: it sits in the text at the
+   cursor from the moment the photo is picked, so he can see the photo
+   is on its way in, and it is replaced by the photo itself when the
+   read lands. It carries no text, so it never leaks into the message
+   body while it is showing. */
+function insertPhotoPlaceholder(name){
+  editorEl.focus();
+  var ph=document.createElement('span');
+  ph.className='inline-photo-loading';
+  ph.contentEditable='false';
+  ph.title=name||'Photo';
+  ph.innerHTML=SPIN_SVG;
+  var sel=window.getSelection();
+  var range=null;
+  if(savedRange && editorEl.contains(savedRange.commonAncestorContainer)) range=savedRange;
+  else if(sel.rangeCount && editorEl.contains(sel.anchorNode)) range=sel.getRangeAt(0);
+  if(range){
+    range.deleteContents();
+    range.insertNode(ph);
+    var r2=document.createRange(); r2.setStartAfter(ph); r2.collapse(true);
+    sel.removeAllRanges(); sel.addRange(r2); savedRange=r2.cloneRange();
+  } else {
+    editorEl.appendChild(ph);
+  }
+  return ph;
+}
 document.getElementById('photo-input').addEventListener('change', function(){
   var file=this.files && this.files[0];
   this.value='';
   if(!file) return;
-  readFileDataUrl(file).then(function(url){ insertInlinePhoto(url, file.name); }).catch(function(e){ toast(e.message); });
+  var ph=insertPhotoPlaceholder(file.name);
+  var job=readFileDataUrl(file).then(function(url){
+    if(ph.parentNode){
+      var img=document.createElement('img');
+      img.src=url; img.alt=file.name||'Inserted photo'; img.className='inline-photo';
+      ph.parentNode.replaceChild(img, ph);
+      var br=document.createElement('br');
+      if(img.nextSibling) img.parentNode.insertBefore(br, img.nextSibling); else img.parentNode.appendChild(br);
+    }
+    toast('Photo inserted in the message');
+  }).catch(function(e){
+    if(ph.parentNode) ph.parentNode.removeChild(ph);
+    toast('Could not add that photo');
+  });
+  trackPending(job);
 });
 
 /* compose: attachments */
@@ -3268,21 +3387,37 @@ document.getElementById('file-input').addEventListener('change', function(){
   this.value='';
   if(!files.length) return;
   var jobs=[];
+  var added=0;
   for(var i=0;i<files.length;i++){
     (function(file){
-      jobs.push(readFileB64(file).then(function(b64){
-        var kind='file';
-        if(file.type.indexOf('image/')===0) kind='photo';
-        else if(file.type==='application/pdf' || /\.pdf$/i.test(file.name)) kind='pdf';
-        composeAttachments.push({kind:kind, name:file.name, type:file.type||'application/octet-stream', size:file.size,
-          meta:(kind==='photo'?'Photo':kind==='pdf'?'PDF':'File')+' · '+fmtSize(file.size),
-          data:b64, url:kind==='photo'?('data:'+(file.type||'image/jpeg')+';base64,'+b64):''});
-      }).catch(function(e){ toast(e.message); }));
+      var kind='file';
+      if(file.type.indexOf('image/')===0) kind='photo';
+      else if(file.type==='application/pdf' || /\.pdf$/i.test(file.name)) kind='pdf';
+      /* The chip appears the moment the file is picked, in a loading
+         state, and fills in when the read lands; a failed read removes
+         it and says so, so nothing is ever added in the blind. */
+      var entry={kind:kind, name:file.name, type:file.type||'application/octet-stream', size:file.size,
+        meta:'Adding…', data:null, url:'', loading:true};
+      composeAttachments.push(entry);
+      renderAttachList();
+      var job=readFileB64(file).then(function(b64){
+        entry.data=b64;
+        entry.meta=(kind==='photo'?'Photo':kind==='pdf'?'PDF':'File')+' · '+fmtSize(file.size);
+        entry.url=kind==='photo'?('data:'+(file.type||'image/jpeg')+';base64,'+b64):'';
+        entry.loading=false;
+        added++;
+        renderAttachList();
+      }).catch(function(e){
+        var ix=composeAttachments.indexOf(entry);
+        if(ix>=0) composeAttachments.splice(ix,1);
+        renderAttachList();
+        toast('Could not add '+file.name);
+      });
+      jobs.push(trackPending(job));
     })(files[i]);
   }
-  Promise.all(jobs).then(function(){
-    renderAttachList();
-    toast(files.length+(files.length===1?' file attached':' files attached'));
+  Promise.all(jobs.map(function(p){ return p.catch(function(){}); })).then(function(){
+    if(added) toast(added+(added===1?' file attached':' files attached'));
   });
 });
 
@@ -3295,9 +3430,26 @@ document.getElementById('compose-close').addEventListener('click', function(){
   else { editingDraftId=null; editingDraftLocalId=null; editingServerUid=null; show('list'); render(); }
 });
 document.getElementById('send-btn').addEventListener('click', function(){
+  var sendBtn=this;
+  /* Never send while a photo or file is still being added: wait for the
+     inserts to land, then go through the normal send, so nothing he
+     added is silently left out. */
+  if(pendingCount()>0){
+    toast('Adding your '+(pendingCount()===1?'file':'files')+' first…');
+    sendBtn.disabled=true;
+    whenInsertsDone().then(function(){ sendBtn.disabled=false; sendBtn.click(); });
+    return;
+  }
   var v=composeValues();
   if(!v.to){ toast('Add a recipient first'); document.getElementById('c-to').focus(); return; }
   if(v.to.indexOf('@')===-1){ toast('That email address looks incomplete'); document.getElementById('c-to').focus(); return; }
+  /* OpenInbox accounts cannot carry photos or files at all (that mail
+     system stores no attachment contents), so sending would drop them
+     without a word. Say so and do not send. */
+  if(isOiAccount(currentAccountId) && (composeAttachments.length || v.hasPhoto)){
+    toast('This account cannot send photos or files, so the message was not sent. Remove them to send the text only.');
+    return;
+  }
   var payload=buildSendPayload();
   if(!payload.to.length){ toast('Add a recipient first'); return; }
   var btn=this; btn.disabled=true;
