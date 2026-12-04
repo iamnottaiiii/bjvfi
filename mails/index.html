@@ -381,17 +381,15 @@
 .sel-bar button{border:0 !important}
 .card-edge path{stroke:transparent !important}
 *{border-color:transparent !important}
-/* Account dropdown and left drawer (Michae, 2026-12-03, his correction):
-   no fill at all on these two surfaces. The frost tints painted them as
-   milky light gray slabs on the black background, so the fill is gone
-   entirely, in both themes: the panels are fully transparent and the
-   backdrop blur alone does the work, showing the blurred app behind
-   them. No tint is needed for the text in either theme, because the app
-   background behind the blur is black in both, so the light text reads
-   at full strength. The accounts label takes the full main color,
-   never the muted gray. */
-.acct-drop,.drawer{background:transparent;backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6)}
-html[data-theme="dark"] .acct-drop,html[data-theme="dark"] .drawer{background:transparent;backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6)}
+/* Account dropdown and left drawer (Michae, 2026-12-03, evening, his
+   latest word, superseding the blur-only round from earlier the same
+   day): the dropdowns carry the SAME fill as the group cards, the
+   frosted glass surface that sits as the second layer over the app
+   background, var(--glass) with the cards' var(--glass-blur), in both
+   themes (each theme's own --glass value, exactly like the cards).
+   The reader's three-dots menu already carries that same fill. The
+   accounts label takes the full main color, never the muted gray. */
+.acct-drop,.drawer{background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur)}
 .acct-drop .acct-label{color:var(--ink)}
 /* Create a mailbox: the address field is the name only, with the
    "@mails.bjvfi.com" ending fixed on the field, never typed. The wrap
@@ -447,6 +445,21 @@ html{background:#000}
 :root{--ink:#eceef1;--ink2:#a8aeb6;--ink3:#7e858e;--line:rgba(255,255,255,.13);--shadow:0 4px 24px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.30);--shadow-lg:0 12px 32px rgba(0,0,0,.50);--del:#ff7a6e;--tog:#ffd24d}
 svg[stroke="#3c4043"],svg [stroke="#3c4043"]{stroke:#ccd2da}
 .dock-btn{color:#ccd2da}
+/* Light mode (Michae, 2026-12-03, evening): the black background above
+   is his dark-mode order. In LIGHT mode the main background is white,
+   and the light palette is restored so everything reads on white: the
+   dark ink at full strength, the soft light shadows (they are what let
+   the frosted fills read as clean surfaces over white instead of gray
+   smears, since the fill itself is the cards' own white glass), the
+   deep gold for gold TEXT (bright gold stays on fills, washes and the
+   dark chips, where it works on white), the light red, dark icons
+   again, and a white number inside the dark thread-count circle.
+   Nothing here is dark-scoped, and dark mode is not touched. */
+html[data-theme="light"]{background:#fff;color-scheme:light;--ink:#1a1d21;--ink2:#5f6368;--ink3:#80868b;--line:rgba(30,35,45,.07);--shadow:0 4px 24px rgba(30,35,45,.06),0 1px 3px rgba(30,35,45,.04);--shadow-lg:0 12px 32px rgba(30,35,45,.10);--del:#d93025;--tog:#8a6d00}
+html[data-theme="light"] body{background:#fff;background-color:#fff}
+html[data-theme="light"] svg[stroke="#3c4043"],html[data-theme="light"] svg [stroke="#3c4043"]{stroke:#3c4043}
+html[data-theme="light"] .dock-btn{color:#3c4043}
+html[data-theme="light"] .thread-count{color:#fff}
 /* Thread reader and profiles, ported from the approved design. */
 .thread-divider{display:flex;align-items:center;gap:0;margin:4px 2px;color:var(--ink2);width:100%;padding:6px 0;cursor:pointer;background:none;border:0;font:inherit;text-align:center}
 .thread-divider::before,.thread-divider::after{content:"";flex:1;height:1px;background:transparent}
@@ -466,9 +479,10 @@ svg[stroke="#3c4043"],svg [stroke="#3c4043"]{stroke:#ccd2da}
 .thread-head.open .th-chev{transform:rotate(180deg)}
 .thread-body{border-top:0;padding:14px 16px;font-size:15px;line-height:1.6;color:var(--ink);overflow-wrap:break-word}
 .thread-body p{margin:0 0 12px}
-.thread-body a{color:#7ab8ff;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.thread-body a{color:#0b57d0;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
 .th-atts{font-size:13px;color:var(--ink2);border-top:0;padding-top:10px;margin-top:4px;overflow-wrap:break-word}
-#r-body a{color:#7ab8ff;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+#r-body a{color:#0b57d0;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+html[data-theme="dark"] .thread-body a,html[data-theme="dark"] #r-body a{color:#7ab8ff}
 .profile-card{background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;border-radius:var(--radius);box-shadow:var(--shadow);padding:28px 22px;text-align:center}
 .profile-ava{width:84px;height:84px;font-size:34px;margin:0 auto;border:0;box-shadow:none;outline:none}
 .profile-name{font-size:23px;font-weight:700;letter-spacing:-.02em;margin:16px 0 2px;overflow-wrap:break-word}
@@ -1454,7 +1468,7 @@ function attFromList(a){
 }
 function attFull(a){
   var k=attachKind(a);
-  return {kind:k, name:a.name||'attachment', type:a.type||'', size:a.size||0, meta:attMeta(a), data:a.data||null,
+  return {kind:k, name:a.name||'attachment', type:a.type||'', size:a.size||0, meta:attMeta(a), data:a.data||null, cid:a.cid||'',
     url:(k==='photo'&&a.data)?('data:'+(a.type||'image/jpeg')+';base64,'+a.data):''};
 }
 function mapMsg(mm, box){
@@ -1463,7 +1477,7 @@ function mapMsg(mm, box){
     toName:mm.toName||'', toEmail:mm.toEmail||'', toFull:'',
     badge:null, dateRaw:mm.date||'', unread:!!mm.unread,
     subject:mm.subject||'(no subject)', snippet:'',
-    body:null, bodyHtml:null, prevSegs:null, attachmentsFull:null,
+    body:null, bodyHtml:null, bodyBlocks:null, bodyLinks:null, prevSegs:null, attachmentsFull:null,
     attachments:(mm.attachments||[]).map(attFromList),
     thumb:mm.thumb||'', thumbType:mm.thumbType||'' };
   m.time=rowTime(m.dateRaw);
@@ -1478,7 +1492,7 @@ function mergeBodies(fresh, box){
   MESSAGES.forEach(function(o){ if(o.box===box && !o.local) byUid[o.uid]=o; });
   fresh.forEach(function(n){
     var o=byUid[n.uid];
-    if(o && o.body!==null){ n.body=o.body; n.bodyHtml=o.bodyHtml; n.prevSegs=o.prevSegs; n.attachmentsFull=o.attachmentsFull; n.toFull=o.toFull; }
+    if(o && o.body!==null){ n.body=o.body; n.bodyHtml=o.bodyHtml; n.bodyBlocks=o.bodyBlocks; n.bodyLinks=o.bodyLinks; n.prevSegs=o.prevSegs; n.attachmentsFull=o.attachmentsFull; n.toFull=o.toFull; }
   });
 }
 
@@ -1500,7 +1514,7 @@ function localDraftMsgs(){
       sender:d.to||'(no recipient)', email:d.to||'', toName:'', toEmail:d.to||'', toFull:'',
       color:'#9aa0a6', badge:null, dateRaw:d.when||'', time:d.time||'Now', group:d.group||'This evening',
       unread:false, subject:d.subject||'(no subject)', snippet:d.to||'',
-      body:(d.bodyText?[d.bodyText]:['']), bodyHtml:d.bodyHtml||null, prevSegs:[],
+      body:(d.bodyText?[d.bodyText]:['']), bodyHtml:d.bodyHtml||null, bodyBlocks:null, prevSegs:[],
       attachments:(d.attachments||[]).slice(), attachmentsFull:(d.attachments||[]).slice(), thumb:'', thumbType:'' };
   });
 }
@@ -2238,6 +2252,132 @@ function stripHtml(html){
   d.innerHTML=String(html||'');
   return (d.textContent||'').replace(/\n{3,}/g,'\n\n').trim();
 }
+/* ---------- inline images in the text view ----------
+   Text is how bodies read (his word), but a photo inside an email is
+   content, not markup: where the message's HTML form carries inline
+   images, the text view keeps them as images, in place, sitting
+   cleanly on the card at full width at most (the settled
+   .inline-photo treatment), with none of the sender's backgrounds
+   or boxes around them. One-pixel trackers are not content and are
+   skipped. An image's source is used as returned: a data or hosted
+   address directly, a cid reference resolved against the content
+   the get response returned with the message (see resolveInlineSrc). */
+var IMG_TOKEN_RE=/\u0001IMG(\d+)\u0001/;
+var LINK_TOKEN_RE=/\u0001LINK(\d+)\u0001/;
+function imgInfo(im){
+  var w=im.getAttribute('width'), h=im.getAttribute('height');
+  if(w==='0'||w==='1'||h==='0'||h==='1') return null;
+  var src=im.getAttribute('src')||'';
+  if(!src) return null;
+  return {src:src, alt:im.getAttribute('alt')||''};
+}
+function htmlWithImageTokens(html){
+  var d=document.createElement('div');
+  d.innerHTML=String(html||'');
+  var imgs=[], links=[];
+  /* Anchors wrapped around an image are unwrapped first, so the
+     image survives as an image and no link token swallows it. */
+  var anchors=d.querySelectorAll('a');
+  for(var i=0;i<anchors.length;i++){
+    if(anchors[i].querySelector('img')) anchors[i].replaceWith.apply(anchors[i], Array.prototype.slice.call(anchors[i].childNodes));
+  }
+  var nodes=d.querySelectorAll('img');
+  for(var j=0;j<nodes.length;j++){
+    var info=imgInfo(nodes[j]);
+    if(!info){ nodes[j].remove(); continue; }
+    var mark=document.createTextNode('\n\n\u0001IMG'+imgs.length+'\u0001\n\n');
+    imgs.push(info);
+    nodes[j].replaceWith(mark);
+  }
+  /* A styled link in the HTML stays a link in the text view: its
+     words and its address are carried through a token, and the
+     renderer puts back a real, blue, tappable anchor with the
+     sender's own words on it. */
+  anchors=d.querySelectorAll('a');
+  for(var k=0;k<anchors.length;k++){
+    var a=anchors[k];
+    var href=a.getAttribute('href')||'';
+    var words=(a.textContent||'').replace(/\s+/g,' ').trim();
+    if(!/^(https?:|mailto:)/i.test(href)||!words){ continue; }
+    var lt=document.createTextNode('\u0001LINK'+links.length+'\u0001');
+    links.push({href:href, text:words});
+    a.replaceWith(lt);
+  }
+  return {text:(d.textContent||'').replace(/\n{3,}/g,'\n\n').trim(), imgs:imgs, links:links};
+}
+function inlineImagesOf(html){
+  var d=document.createElement('div');
+  d.innerHTML=String(html||'');
+  var out=[];
+  var nodes=d.querySelectorAll('img');
+  for(var i=0;i<nodes.length;i++){ var info=imgInfo(nodes[i]); if(info) out.push(info); }
+  return out;
+}
+/* Split token-carrying text into the plain paragraphs (m.body, image
+   tokens gone and link tokens read as their words, so replies and
+   forwards stay pure text) and the reader blocks (m.bodyBlocks: the
+   same paragraphs with the images interleaved in place; link tokens
+   ride inside the block text and the renderer expands them). */
+function linkTokenText(seg, links){
+  return seg.replace(/\u0001LINK(\d+)\u0001/g, function(_, n){
+    var l=links[parseInt(n,10)];
+    return l?l.text:'';
+  });
+}
+function parasAndBlocks(text, imgs, links){
+  links=links||[];
+  var body=[], blocks=[];
+  splitParas(text).forEach(function(par){
+    var parts=par.split(IMG_TOKEN_RE);
+    for(var i=0;i<parts.length;i++){
+      if(i%2===1){
+        var im=imgs[parseInt(parts[i],10)];
+        if(im) blocks.push({img:im});
+      } else {
+        var t=parts[i].trim();
+        if(t){ body.push(linkTokenText(t, links)); blocks.push({text:t}); }
+      }
+    }
+  });
+  return {body:body, blocks:blocks};
+}
+function renderBlockText(text, links){
+  links=links||[];
+  var parts=String(text||'').split(LINK_TOKEN_RE);
+  var out='';
+  for(var i=0;i<parts.length;i++){
+    if(i%2===1){
+      var l=links[parseInt(parts[i],10)];
+      if(l) out+='<a href="'+escAttr(l.href)+'" target="_blank" rel="noopener noreferrer">'+esc(l.text)+'</a>';
+    } else {
+      out+=linkifyText(parts[i]);
+    }
+  }
+  return out;
+}
+function resolveInlineSrc(im, m, used){
+  var src=im.src||'';
+  if(/^data:/i.test(src)||/^https?:\/\//i.test(src)) return src;
+  var cid=src.replace(/^cid:/i,'').replace(/[<>]/g,'');
+  var atts=m.attachmentsFull||[];
+  var i, a;
+  for(i=0;i<atts.length;i++){ a=atts[i]; if(a.url && a.cid && String(a.cid).replace(/[<>]/g,'')===cid){ used[i]=1; return a.url; } }
+  for(i=0;i<atts.length;i++){ a=atts[i]; if(a.url && a.name && a.name===cid){ used[i]=1; return a.url; } }
+  for(i=0;i<atts.length;i++){ a=atts[i]; if(a.url && a.kind==='photo' && !used[i]){ used[i]=1; return a.url; } }
+  return '';
+}
+function blocksHtml(blocks, m, links){
+  var used={}, bh='';
+  if(!links) links=m.bodyLinks||[];
+  blocks.forEach(function(b){
+    if(b.text){ bh+='<p>'+renderBlockText(b.text, links)+'</p>'; }
+    else if(b.img){
+      var src=resolveInlineSrc(b.img, m, used);
+      if(src) bh+='<img class="inline-photo" src="'+escAttr(src)+'" alt="'+escAttr(b.img.alt||'')+'" loading="lazy">';
+    }
+  });
+  return bh;
+}
 /* ---------- HTML mail: read as text, quotes located in the HTML ----------
    Message bodies display as text (his word, 2026-12-03 evening; the
    framed-HTML display tried earlier that day is retired, because a
@@ -2440,14 +2580,20 @@ function fillReader(m){
      linkified, tokens wrapping anywhere, main color at full opacity.
      A sender's HTML backgrounds and blocks never reach the reader,
      so no dark slab or hard-edged box can appear on the card. */
-  if(m.body){
+  if(m.bodyBlocks && m.bodyBlocks.length){
+    /* Text with the message's inline images kept as images, in
+       place, on the card cleanly (see htmlWithImageTokens). */
+    bodyEl.innerHTML=blocksHtml(m.bodyBlocks, m);
+  } else if(m.body){
     var bh='';
     m.body.forEach(function(par){ bh+='<p>'+linkifyText(par)+'</p>'; });
     bodyEl.innerHTML=bh;
   } else if(m.bodyHtml){
     /* Only a local draft with no text form of its own lands here;
-       show its words as text, never its markup. */
-    bodyEl.innerHTML='<p>'+linkifyText(stripHtml(m.bodyHtml))+'</p>';
+       show its words as text, never its markup, with its own
+       inserted photos still shown as photos. */
+    var hw=htmlWithImageTokens(m.bodyHtml);
+    bodyEl.innerHTML=blocksHtml(parasAndBlocks(hw.text, hw.imgs, hw.links).blocks, m, hw.links);
   } else {
     bodyEl.innerHTML='<p>Loading…</p>';
   }
@@ -2501,7 +2647,9 @@ function openMessage(id, resolved){
          2026-12-03 evening: text again, no framed HTML). When a
          message arrives with no usable text body, its words are
          lifted out of its HTML form as text. The HTML side still
-         earns its keep for one job: locating the quoted history.
+         earns its keep for two jobs: locating the quoted history,
+         and carrying the inline images, which the text view keeps
+         as images in place (m.bodyBlocks; m.body stays pure text).
          The Worker already splits the history out of its HTML (html
          arrives quote-free, quoteHtml carries the history); for
          OpenInbox the same split runs here on its html
@@ -2510,17 +2658,42 @@ function openMessage(id, resolved){
          the thread sections as text, de-duplicated against the
          server's own text segments. */
       m.bodyHtml=null;
+      m.bodyBlocks=null;
+      m.bodyLinks=null;
+      m.attachmentsFull=(d.attachments||[]).map(attFull);
       var hq=splitHtmlQuoteClient(d.html||'');
       var quoteHtml=hq.quote||d.quoteHtml||'';
+      function tokenFree(segs, links){
+        return segs.map(function(sg){
+          var t=String(sg.text||'').replace(/\u0001IMG\d+\u0001/g,'');
+          return {date:sg.date, text:linkTokenText(t, links||[])};
+        });
+      }
       if(!m.body.length && hq.main && stripHtml(hq.main).trim()){
-        var mh=splitPlainQuote(stripHtml(hq.main));
-        m.body=splitParas(mh.main);
-        if(mh.prev.length) qSplit={main:qSplit.main, prev:qSplit.prev.concat(mh.prev)};
+        var hw=htmlWithImageTokens(hq.main);
+        var mh=splitPlainQuote(hw.text);
+        var pb=parasAndBlocks(mh.main, hw.imgs, hw.links);
+        m.body=pb.body;
+        if(pb.blocks.length){ m.bodyBlocks=pb.blocks; m.bodyLinks=hw.links; }
+        if(mh.prev.length) qSplit={main:qSplit.main, prev:qSplit.prev.concat(tokenFree(mh.prev, hw.links))};
       }
       if(!m.body.length && d.html && !stripHtml(hq.main).trim()){
-        var qHtml=splitPlainQuote(stripHtml(d.html));
-        m.body=splitParas(qHtml.main);
-        if(qHtml.prev.length) qSplit=qHtml;
+        var hw2=htmlWithImageTokens(d.html);
+        var qHtml=splitPlainQuote(hw2.text);
+        var pb2=parasAndBlocks(qHtml.main, hw2.imgs, hw2.links);
+        m.body=pb2.body;
+        if(pb2.blocks.length){ m.bodyBlocks=pb2.blocks; m.bodyLinks=hw2.links; }
+        if(qHtml.prev.length) qSplit={main:qSplit.main, prev:qSplit.prev.concat(tokenFree(qHtml.prev, hw2.links))};
+      }
+      if(m.body.length && !m.bodyBlocks && hq.main){
+        /* The text body won, but the HTML form carries inline images
+           the text form cannot show: they still appear, after the
+           text, as the same clean inline photos. */
+        var extra=inlineImagesOf(hq.main);
+        if(extra.length){
+          m.bodyBlocks=m.body.map(function(t){ return {text:t}; })
+            .concat(extra.map(function(im){ return {img:im}; }));
+        }
       }
       m.prevSegs=(d.prev||[]).map(function(s){ return {date:s.date||'', paras:splitParas(s.text||'')}; });
       var qSeen={};
@@ -2542,7 +2715,6 @@ function openMessage(id, resolved){
       m.messageId=d.messageId||'';
       m.references=d.references||[];
       m.gmailThreadId=d.threadId||'';
-      m.attachmentsFull=(d.attachments||[]).map(attFull);
       if(currentMsg===m) fillReader(m);
       settleRead(m);
     }).catch(function(e){ toast(e.message); });
