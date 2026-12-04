@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <script>
-/* Theme, accent and text size are applied before first paint, from
-   the same prefs the Settings rows write, so the app never flashes
-   the wrong skin.
+/* Theme, accent, text size and the background are applied before
+   first paint, from the same prefs the Settings rows write, so the
+   app never flashes the wrong skin. The background photo itself
+   lives in its own storage key (bjvfi_mail_bg); the prefs carry
+   only the mode flag.
    'device' follows the system scheme, resolved again live by the
    Settings code whenever the device flips. */
-(function(){try{var p=JSON.parse(localStorage.getItem('bjvfi_mail_prefs')||'{}')||{};var t=p.theme||'light';if(t==='device'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');document.documentElement.setAttribute('data-accent',p.accent||'gold');document.documentElement.setAttribute('data-textsize',p.textSize||'normal');}catch(e){}})();
+(function(){try{var p=JSON.parse(localStorage.getItem('bjvfi_mail_prefs')||'{}')||{};var t=p.theme||'light';if(t==='device'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');document.documentElement.setAttribute('data-accent',p.accent||'gold');document.documentElement.setAttribute('data-textsize',p.textSize||'normal');if(p.background==='photo'){var bg=localStorage.getItem('bjvfi_mail_bg');if(bg){document.documentElement.setAttribute('data-bg','photo');document.documentElement.style.setProperty('--bg-photo','url("'+bg+'")');}}}catch(e){}})();
 </script>
 <link rel="icon" href="data:,">
 <title>Bjvfi Mail</title>
@@ -197,7 +199,15 @@
   .sub-wrap{max-width:680px;margin:0 auto;padding:14px 14px 40px}
   .sub-top{display:flex;align-items:center;gap:10px;margin-bottom:14px}
   .sub-top .spacer{flex:1}
-  .reader-card{background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:var(--radius);box-shadow:var(--shadow);padding:24px 22px}
+  /* Two backgrounds at most in the reader (Michae, 2026-12-03, late):
+     the card that wraps the whole message carries NO fill of its own,
+     so the subject, the sender row, Show details and the thread count
+     sit directly on the main background. The one second background in
+     the reader is the message body's own box (.reader-main, and each
+     thread card), in the reader's deeper shade. Three stacked fills
+     (main, card, body box) read as a box in a box and are not the
+     design. Layout and padding are unchanged; only the fill is gone. */
+  .reader-card{background:transparent;border-radius:var(--radius);padding:24px 22px}
   .reader-subject{font-size:23px;line-height:1.25;font-weight:700;letter-spacing:-.02em;margin:0 0 20px}
   .reader-from{display:flex;gap:12px;align-items:center}
   .reader-from .ava{width:48px;height:48px;font-size:18px;flex:0 0 48px}
@@ -387,12 +397,22 @@
 .ava img.avpic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;background:transparent;border:0;box-shadow:none}
 .sel-pill{flex:0 0 auto;height:48px;padding:0 18px;border-radius:999px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);box-shadow:var(--shadow);font-size:15px;font-weight:600;display:flex;align-items:center}
 .sel-pill.on{background:rgba(var(--gold-rgb),.35)}
-.sel-bar{position:fixed;left:0;right:0;margin-left:auto;margin-right:auto;width:max-content;max-width:96vw;bottom:104px;z-index:72;display:flex;align-items:center;gap:4px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:999px;box-shadow:var(--shadow-lg);padding:6px 8px;flex-wrap:nowrap;justify-content:center}
+/* The selection bar (restyled 2026-12-03, Part J): ONE slim floating
+   frosted bar, its actions plain text labels with even spacing, no
+   per-action pill fills or boxes. Delete is the settled red text,
+   Done the accent, the count plain text at the left. The frost is
+   nearly opaque on purpose: at the old thin glass, a picked row's
+   accent tint blurred through the backdrop unevenly and smeared
+   color across the bar; at this weight the frost reads even across
+   the bar's whole width whatever scrolls behind it. */
+.sel-bar{position:fixed;left:0;right:0;margin-left:auto;margin-right:auto;width:max-content;max-width:96vw;bottom:104px;z-index:72;display:flex;align-items:center;gap:16px;background:rgba(22,25,31,.92);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:999px;box-shadow:var(--shadow-lg);padding:8px 18px;flex-wrap:nowrap;justify-content:center}
+html[data-theme="light"] .sel-bar{background:rgba(255,255,255,.92)}
 .sel-bar[hidden]{display:none}
-.sel-bar span{font-size:13.5px;font-weight:700;padding:0 6px;white-space:nowrap}
-.sel-bar button{height:36px;padding:0 10px;border-radius:999px;background:var(--glass);border:1px solid var(--glass-border);font-size:13.5px;font-weight:600;white-space:nowrap;flex:0 1 auto;min-width:0}
-@media (max-width:430px){.sel-bar span{font-size:12.5px;padding:0 4px}.sel-bar button{padding:0 8px;font-size:12.5px}}
+.sel-bar span{font-size:13.5px;font-weight:700;padding:0;white-space:nowrap}
+.sel-bar button{height:36px;padding:0 2px;border-radius:0;background:transparent;border:0;font-size:13.5px;font-weight:600;white-space:nowrap;flex:0 1 auto;min-width:0}
+@media (max-width:430px){.sel-bar{gap:12px;padding:8px 14px}.sel-bar span{font-size:12.5px}.sel-bar button{font-size:12.5px}}
 .sel-bar button.danger{color:var(--del)}
+#selDoneBtn{color:var(--gold);font-weight:700}
 .sel-check{flex:0 0 26px;width:26px;height:26px;border-radius:50%;border:2px solid var(--glass-border);display:flex;align-items:center;justify-content:center;color:#1a1d21;margin-top:13px;background:transparent}
 .sel-check.on{background:var(--gold);border-color:rgba(255,255,255,.6)}
 .row.picked{background:rgba(var(--gold-rgb),.16)}
@@ -485,12 +505,18 @@
 .pw-row:active,.pw-row:hover,.pw-row.picked{background:var(--glass)}
 .pw-row .pe{font-size:15px;font-weight:600;overflow-wrap:anywhere}
 .pw-row .pn{font-size:13px;overflow-wrap:anywhere}
-/* Admin page pieces: the create form and the account editor sit in
-   frosted cards; the delete action and its confirmation use the
-   app's delete red. */
-.adm-form{padding:6px 16px 14px}
-.adm-list-wrap{padding:2px 10px 10px}
-.adm-edit{padding:0 16px 14px}
+/* Admin page pieces (Michae, 2026-12-03, late): the Admin page is
+   FLAT, in the app's settled language, never boxes in boxes. No
+   section sits in a card: labels and content rest directly on the
+   page's solid background, the forms use the standard field
+   treatment (the Connect sheet's frosted fill and soft radius), the
+   account rows are flat rows like Settings rows, and the editor
+   follows the same flattening. The delete action and its
+   confirmation use the app's delete red. */
+.adm-sec{margin-bottom:22px}
+.adm-form{padding:6px 22px 4px}
+.adm-list-wrap{padding:2px 12px 0}
+.adm-edit{padding:0 22px 4px}
 .adm-edit input{width:100%;height:48px;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;padding:0 13px;outline:0;margin-bottom:8px;color:var(--ink)}
 .adm-edit .go{width:100%;height:48px;border-radius:999px;background:var(--gold);color:#1a1d21;font-weight:700;font-size:15px}
 .adm-del{width:100%;height:48px;border-radius:999px;background:var(--glass);color:var(--del);font-weight:700;font-size:15px;margin-top:10px}
@@ -585,6 +611,22 @@ html[data-theme="dark"] .thread-body a,html[data-theme="dark"] #r-body a{color:#
 .reader-main{background:var(--glass-reader);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;border-radius:20px;box-shadow:var(--shadow);overflow:hidden;margin-top:14px;padding-top:0}
 #r-body{padding:14px 16px}
 #r-retry{margin:2px 0 6px}
+/* Message footers (Michae, 2026-12-03, late): the boilerplate a
+   sender stamps on every message (the signature block, the legal
+   and AI disclaimers, the unsubscribe line) is not part of the
+   email, so the body stops where it begins and a small three-dots
+   circle, the reader's own dots vocabulary, stands in its place.
+   Tapping it shows the footer in place, set smaller than the body
+   (0.85 of the reading size, so it composes with the Text size
+   setting), with tighter leading and its images capped down to
+   the same smaller treatment. Detection is display only and
+   conservative, the quote rules' discipline: see splitFooterAt. */
+.foot-dots{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:#2b3038;color:var(--ink);font-size:15px;font-weight:700;letter-spacing:1px;margin:8px 0 2px;box-shadow:var(--shadow)}
+html[data-theme="light"] .foot-dots{color:#fff}
+.msg-footer{font-size:.85em;line-height:1.45}
+.msg-footer p{margin:0 0 .55em}
+.msg-footer .r-head{font-size:1.05em}
+.msg-footer img.inline-photo{max-height:52px;width:auto;max-width:70%;border-radius:8px;margin:6px 0}
 /* Structure kept from the sender's HTML, in our typography:
    headings visibly headings, list items on their own lines. */
 .reader-body .r-head{font-weight:800;line-height:1.35;color:var(--ink)}
@@ -638,37 +680,85 @@ html[data-theme="dark"][data-accent="pink"]{--tog:#FF8FBB}
    rows keep their own sizes; this is for reading. */
 html[data-textsize="compact"]{--rscale:.94}
 html[data-textsize="large"]{--rscale:1.12}
-/* ---------- Pinned heads (Michae, 2026-12-03, late): the list head
-   (account row, mailbox title, search pill, Refresh) used to live
-   inside the scrolling list, so it scrolled away and only came back
-   at the very top. It now floats over the list: scrolling down tucks
-   it away, and the first upward scroll brings it back from any
-   depth; at the top it is always there. Under its translucent glass
-   sits a solid backing of the app's main background (black in dark,
-   white in light), so mail scrolling beneath never shows through
-   the search pill or the buttons. The motion is transform and
-   visibility only, never the blur or the size. The list keeps a top
-   padding fitted by script to the head's real height, so at rest
-   the layout is exactly what it was. In the reader, the back arrow
-   and the three-dots menu are pinned the same way on the same solid
-   backing, always there while the message scrolls under them; the
-   sender row scrolls with the content and Reply and Forward stay
-   at the end of the message, unpinned. ---------- */
-.list-head{position:absolute;top:0;left:0;right:0;z-index:25;background:#fff;transition:transform .26s ease,visibility 0s linear 0s;will-change:transform}
-html[data-theme="dark"] .list-head{background:#000}
+/* Background photo (Michae, 2026-12-03, late): the person's own
+   photo as the app's main background, picked on the device and
+   stored on the device only. It rides on two fixed layers behind
+   everything: the photo itself (cover, centered, never scrolling)
+   and a soft veil of the theme's background color over it, so the
+   bare text that lives directly on the main background (the list
+   title row, the reader's subject and sender row) stays readable
+   while the photo stays clearly visible. The veil follows the
+   theme, so Follow device flips the treatment live. Frosted cards,
+   pills, fields and menus keep their own fills over it. The
+   full-screen phone sheets take the same treatment with a stronger
+   veil, painted as their own background so it never scrolls with
+   their contents. */
+html[data-bg="photo"] body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:var(--bg-photo);background-size:cover;background-position:center}
+html[data-bg="photo"] body::after{content:"";position:fixed;inset:0;z-index:-1;background:rgba(255,255,255,.62)}
+html[data-theme="dark"][data-bg="photo"] body::after{background:rgba(0,0,0,.58)}
+@media (max-width:700px){
+  html[data-bg="photo"] .acct-drop,html[data-bg="photo"] .drawer{background-color:transparent;background-image:linear-gradient(rgba(255,255,255,.78),rgba(255,255,255,.78)),var(--bg-photo);background-size:cover;background-position:center}
+  html[data-theme="dark"][data-bg="photo"] .acct-drop,html[data-theme="dark"][data-bg="photo"] .drawer{background-image:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,.72)),var(--bg-photo)}
+}
+/* The Background editor in Settings: Change and Remove, the same
+   expanding-editor pattern as the password and signature editors. */
+.bg-editor{padding:4px 20px 18px}
+.bg-editor[hidden]{display:none}
+.bg-editor .go{width:100%;height:48px;border-radius:999px;background:var(--gold);color:#1a1d21;font-weight:700;font-size:15px}
+  /* Subscriptions page: flat rows on the page background, the settled
+     avatar and check pieces, one gold action bar. No boxes in boxes. */
+  .subs-tools{display:flex;align-items:center;gap:12px;padding:4px 22px 8px}
+  .subs-row{display:flex;align-items:center;gap:12px;padding:11px 22px;cursor:pointer}
+  .subs-row .who{flex:1;min-width:0;display:block}
+  .subs-name{display:block;font-weight:600;font-size:15.5px;overflow-wrap:anywhere}
+  .subs-addr{display:block;font-size:13.5px;overflow-wrap:anywhere}
+  .subs-meta{display:block;font-size:13px;margin-top:1px}
+  .subs-state{font-size:13px;font-weight:700;white-space:nowrap}
+  .subs-row .sel-check{margin-top:0}
+  .subs-go{display:block;width:calc(100% - 44px);margin:14px 22px 4px;height:48px;border-radius:999px;background:var(--gold);color:#1a1d21;font-weight:700;font-size:15px}
+  .subs-go[hidden]{display:none}
+  .subs-go:disabled{opacity:.55}
+.bg-editor .bg-remove{width:100%;height:48px;border-radius:999px;background:var(--glass);color:var(--del);font-weight:700;font-size:15px;margin-top:8px}
+/* ---------- Pinned heads (Michae, 2026-12-03, late; the backing
+   removed and the title row sent back into the scroll later that
+   night): ONLY the top row floats over the list (drawer button,
+   search pill, Refresh, account picture). Scrolling down tucks it
+   away, and the first upward scroll brings it back from any depth;
+   at the top it is always there. There is NO backing band behind
+   the row: each item carries only its own field or fill, and mail
+   scrolling beneath passes behind and between the items, visible
+   around their own shapes. The mailbox title row (Inbox and its
+   count) is not part of the head: it sits at the very top of the
+   scrolling content, scrolls away with the mail, and reappears
+   only when the user actually reaches the top. The motion is
+   transform and visibility only, never the blur or the size. The
+   list keeps a top padding fitted by script to the floating row's
+   real height, so at rest the layout is exactly what it was: top
+   row, then the title row, then the first group. In the reader,
+   the back arrow and the three-dots menu are pinned the same way,
+   each on its own fill with no band behind them, always there
+   while the message scrolls under them; the sender row scrolls
+   with the content and Reply and Forward stay at the end of the
+   message, unpinned. ---------- */
+.list-head{position:absolute;top:0;left:0;right:0;z-index:25;background:transparent;transition:transform .26s ease,visibility 0s linear 0s;will-change:transform}
 .list-head-in{max-width:680px;margin:0 auto;width:100%;padding:14px 14px 0}
 #view-list.head-hidden .list-head{transform:translateY(-103%);visibility:hidden;pointer-events:none;transition:transform .26s ease,visibility 0s linear .26s}
-.list-wrap{padding-top:118px}
+.list-wrap{padding-top:80px}
 @media (min-width:700px){
   .list-head-in{padding-top:22px}
-  .list-wrap{padding-top:126px}
+  .list-wrap{padding-top:88px}
 }
 @media (min-width:900px){
   .list-head-in{max-width:none;padding-left:30px;padding-right:30px}
 }
 #view-reader .sub-wrap{padding-top:0}
-#view-reader .sub-top{position:sticky;top:0;z-index:34;margin:0 -14px 14px;padding:14px 14px 10px;background:#fff}
-html[data-theme="dark"] #view-reader .sub-top{background:#000}
+/* Reader top row (Michae, 2026-12-03, later still): the two buttons
+   stay pinned, but the solid backing band behind them is gone. Only
+   the things themselves follow the scroll: the back arrow and the
+   three-dots button, each on its own circular fill, floating over
+   the message as it passes beneath them. The row's container is
+   transparent; no strip, no band, no background layer. */
+#view-reader .sub-top{position:sticky;top:0;z-index:34;margin:0 -14px 14px;padding:14px 14px 10px;background:transparent}
 @media (min-width:700px){
   #view-reader .sub-top{padding-top:22px}
 }
@@ -711,7 +801,6 @@ html[data-theme="dark"] #view-reader .sub-top{background:#000}
       <button class="icon-btn" id="refresh-btn" type="button" aria-label="Refresh mailbox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3c4043" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
       <button class="avatar-top" id="avatar-btn" aria-label="Accounts" aria-haspopup="true">M</button>
     </div>
-    <div class="box-title"><h2 id="box-heading">Inbox</h2><span id="box-count"></span></div>
     </div>
   </div>
   <div class="list-wrap" id="list-wrap">
@@ -741,6 +830,7 @@ html[data-theme="dark"] #view-reader .sub-top{background:#000}
       </div>
     </div>
 
+    <div class="box-title"><h2 id="box-heading">Inbox</h2></div>
     <div id="groups"></div>
   </div>
 
@@ -928,12 +1018,19 @@ html[data-theme="dark"] #view-reader .sub-top{background:#000}
       <div class="sig-editor" id="sig-editor" hidden>
         <textarea id="sig-text" placeholder="Write your signature" aria-label="Signature text"></textarea>
       </div>
+      <button class="set-row" id="set-subs">Subscriptions<span class="chev">›</span></button>
     </div>
     <p class="set-label">General</p>
     <div class="set-card">
       <button class="set-row" id="set-appearance">Appearance<span class="val" id="appearance-val">Light</span><span class="chev">›</span></button>
       <button class="set-row" id="set-accent">Accent<span class="val" id="accent-val">Gold</span><span class="chev">›</span></button>
       <button class="set-row" id="set-textsize">Text size<span class="val" id="textsize-val">Normal</span><span class="chev">›</span></button>
+      <button class="set-row" id="set-background">Background<span class="val" id="background-val">Plain</span><span class="chev">›</span></button>
+      <div class="bg-editor" id="bg-editor" hidden>
+        <button class="go" id="bg-change" type="button">Change photo</button>
+        <button class="bg-remove" id="bg-remove" type="button">Remove photo</button>
+      </div>
+      <input type="file" id="bg-input" accept="image/*" hidden>
       <button class="set-row" id="set-refresh">Refresh mailbox<span class="chev">›</span></button>
       <button class="set-row" id="signout-btn" style="color:#c5221f;font-weight:600">Sign out</button>
     </div>
@@ -948,11 +1045,11 @@ html[data-theme="dark"] #view-reader .sub-top{background:#000}
       <span style="font-size:19px;font-weight:700">Admin</span>
     </div>
     <p class="set-label">Setup</p>
-    <div class="set-card" id="adm-setup">
+    <div class="adm-sec" id="adm-setup">
       <div class="set-row">Loading</div>
     </div>
     <p class="set-label">Add a subdomain</p>
-    <div class="set-card">
+    <div class="adm-sec">
       <div class="add-form adm-form">
         <p class="add-err" id="sub-err"></p>
         <div class="create-addr"><input type="text" id="sub-label" placeholder="Name" autocomplete="off"><span class="create-suffix">.bjvfi.com</span></div>
@@ -961,7 +1058,7 @@ html[data-theme="dark"] #view-reader .sub-top{background:#000}
       </div>
     </div>
     <p class="set-label">Create a mailbox</p>
-    <div class="set-card">
+    <div class="adm-sec">
       <div class="add-form adm-form" id="create-form">
         <p class="add-err" id="create-err"></p>
         <input type="text" id="create-name" placeholder="Name (optional)" autocomplete="name">
@@ -976,7 +1073,7 @@ html[data-theme="dark"] #view-reader .sub-top{background:#000}
       </div>
     </div>
     <p class="set-label">Accounts</p>
-    <div class="set-card">
+    <div class="adm-sec">
       <div class="adm-list-wrap">
         <p class="add-err" id="adm-err"></p>
         <div id="adm-list"></div>
@@ -993,6 +1090,24 @@ html[data-theme="dark"] #view-reader .sub-top{background:#000}
         </div>
       </div>
     </div>
+  </div>
+</section>
+
+<!-- ============ SUBSCRIPTIONS ============ -->
+<section class="view" id="view-subs">
+  <div class="sub-wrap">
+    <div class="sub-top">
+      <button class="icon-btn" data-back aria-label="Back to list"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#3c4043" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
+      <span style="font-size:19px;font-weight:700">Subscriptions</span>
+    </div>
+    <p class="add-err" id="subs-err" style="padding:0 22px"></p>
+    <div class="subs-tools">
+      <button class="sel-pill" id="subs-all" type="button">Select all</button>
+      <span id="subs-state" style="font-size:13.5px"></span>
+    </div>
+    <div id="subs-list"></div>
+    <button class="subs-go" id="subs-go" type="button" hidden>Unsubscribe</button>
+    <p class="add-msg" id="subs-summary" style="padding:0 22px"></p>
   </div>
 </section>
 
@@ -1304,7 +1419,13 @@ function oiFetch(email, path, opts){
         }
         var st=(d&&d.oiStatus)||0, data=(d&&d.data)||{};
         if(st>=400 || data.error){
-          var msg=(data.error&&(data.error.message||data.error.code))||('Request failed ('+st+')');
+          /* A string data.error IS the message (some producers answer
+             200 with one); only object shapes need their message or
+             code lifted out. Flattening a string to "Request failed
+             (200)" hid the server's own sentence behind the generic
+             toast. */
+          var msg=(typeof data.error==='string' && data.error) ? data.error
+            : ((data.error&&(data.error.message||data.error.code))||('Request failed ('+st+')'));
           if(st===401) msg='session expired, sign in again';
           var e=new Error(msg); e.code=(data.error&&data.error.code)||('http_'+st); throw e;
         }
@@ -1728,6 +1849,64 @@ function oiGet(email, threadId){
     });
   });
 }
+function oiLuShape(lu){
+  if(!lu) return null;
+  var out={url:lu.url||'', mailto:'', mailtoSubject:'', oneClick:!!lu.oneClick};
+  if(lu.mailto){
+    var rest=String(lu.mailto).replace(/^mailto:/i,'');
+    var q=rest.indexOf('?');
+    out.mailto=(q>=0?rest.slice(0,q):rest).trim();
+    if(q>=0){ try{ out.mailtoSubject=new URLSearchParams(rest.slice(q+1)).get('subject')||''; }catch(e){} }
+  }
+  return (out.url||out.mailto) ? out : null;
+}
+/* The OpenInbox subscription scan: OpenInbox parses List-Unsubscribe
+   at delivery and exposes it per message on the thread read, so the
+   scan walks a capped window of recent Inbox threads (60) and reads
+   their messages, aggregating per sender into the same shape the
+   Worker's scan returns for the other account types. Counts are
+   messages inside the scanned threads. */
+function oiScanSubs(email){
+  return oiBoxId(email).then(function(id){
+    return oiFetch(email,'/threads?mailbox='+id+'&view=inbox').then(function(d){
+      var threads=(d.threads||[]).slice(0,60);
+      var by={};
+      var chain=Promise.resolve();
+      for(var i=0;i<threads.length;i+=6){
+        (function(batch){
+          chain=chain.then(function(){
+            return Promise.all(batch.map(function(t){
+              return oiFetch(email,'/threads/'+t.id).then(function(td){
+                (td.messages||[]).forEach(function(mm){
+                  var addr=((mm.from||{}).address||'').toLowerCase();
+                  if(!addr) return;
+                  var s=by[addr]||(by[addr]={email:addr, name:(mm.from||{}).name||'', count:0, lastDate:'', lastUid:'', lu:null});
+                  s.count++;
+                  if(!s.name && (mm.from||{}).name) s.name=mm.from.name;
+                  var when=mm.sentAt||'';
+                  if(!s.lastDate || when>s.lastDate){ s.lastDate=when; s.lastUid=mm.id; if(mm.listUnsubscribe) s.lu=oiLuShape(mm.listUnsubscribe); }
+                  if(!s.lu && mm.listUnsubscribe) s.lu=oiLuShape(mm.listUnsubscribe);
+                });
+              }).catch(function(){});
+            }));
+          });
+        })(threads.slice(i,i+6));
+      }
+      return chain.then(function(){
+        var out=Object.keys(by).map(function(k){ return by[k]; });
+        out.sort(function(a,b){ return b.count-a.count; });
+        return {senders:out, scanned:threads.length};
+      });
+    });
+  });
+}
+/* OpenInbox runs the fastest unsubscribe path itself: its endpoint
+   POSTs a one-click unsubscribe, sends a mailto unsubscribe from the
+   mailbox, or answers with the link when that is all the sender
+   offers. */
+function oiUnsubscribe(email, body){
+  return oiFetch(email,'/messages/'+body.msgId+'/unsubscribe',{method:'POST',body:{}});
+}
 function oiAction(email, threadId, action){
   return oiBoxId(email).then(function(){
     return oiFetch(email,'/threads/actions',{method:'POST',body:{threadIds:[Number(threadId)], action:action}});
@@ -1765,6 +1944,8 @@ function oiSend(email, payload){
 }
 var OI_ACTIONS={
   counts:function(email){ return oiCounts(email); },
+  subscriptions:function(email){ return oiScanSubs(email); },
+  unsubscribe:function(email, body){ return oiUnsubscribe(email, body); },
   list:function(email, body){ return oiList(email, body.mailbox||'inbox'); },
   get:function(email, body){ return oiGet(email, body.uid); },
   send:function(email, body){ return oiSend(email, body); },
@@ -1815,6 +1996,7 @@ function savePrefs(){
   PREFS.theme=['light','dark','device'][appIdx]||'light';
   PREFS.accent=(typeof accentOptions!=='undefined'&&accentOptions&&accentOptions[accentIdx])?accentOptions[accentIdx].id:(PREFS.accent||'gold');
   PREFS.textSize=(typeof textSizeOptions!=='undefined'&&textSizeOptions&&textSizeOptions[tsIdx])?textSizeOptions[tsIdx].id:(PREFS.textSize||'normal');
+  PREFS.background=(typeof bgMode!=='undefined'&&bgMode)?bgMode:(PREFS.background||'plain');
   PREFS.stay=stayOptions[stayIdx];
   try{localStorage.setItem('bjvfi_mail_prefs',JSON.stringify(PREFS));}catch(e){}
 }
@@ -2197,7 +2379,14 @@ function attFull(a){
     url:(k==='photo'&&a.data)?('data:'+(a.type||'image/jpeg')+';base64,'+a.data):''};
 }
 function mapMsg(mm, box){
-  var m={ id:parseInt(mm.uid,10), uid:mm.uid, local:false, acct:currentAccountId, box:box,
+  /* The message id IS its uid, as a string, never parseInt: Gmail
+     uids are hex strings, and cutting them to a number (18 from
+     "18c2f...", or NaN) made whole mailboxes share one id, so a
+     swipe's raw data-id resolved to the wrong message or to none
+     and the gesture appeared to do nothing (Michae's swipe report,
+     2026-12-03). Every lookup compares ids as strings, so the uid
+     string is the one canonical id on every account type. */
+  var m={ id:String(mm.uid), uid:mm.uid, local:false, acct:currentAccountId, box:box,
     sender:mm.fromName||mm.fromEmail||'', email:mm.fromEmail||'',
     toName:mm.toName||'', toEmail:mm.toEmail||'', toFull:'',
     badge:null, dateRaw:mm.date||'', unread:!!mm.unread,
@@ -2245,12 +2434,12 @@ function saveLocalDrafts(all){ try{localStorage.setItem(LDKEY,JSON.stringify(all
 function localDraftList(){ var all=loadLocalDrafts(); return all[currentAccountId]||[]; }
 function removeLocalDraft(id){
   var all=loadLocalDrafts();
-  var list=(all[currentAccountId]||[]).filter(function(d){ return d.id!==id; });
+  var list=(all[currentAccountId]||[]).filter(function(d){ return String(d.id)!==String(id); });
   all[currentAccountId]=list; saveLocalDrafts(all);
 }
 function localDraftMsgs(){
   return localDraftList().map(function(d){
-    return { id:d.id, uid:null, local:true, acct:currentAccountId, box:'drafts',
+    return { id:String(d.id), uid:null, local:true, acct:currentAccountId, box:'drafts',
       sender:d.to||'(no recipient)', email:d.to||'', toName:'', toEmail:d.to||'', toFull:'',
       color:'#9aa0a6', badge:null, dateRaw:d.when||'', time:d.time||'Now', group:d.group||'This evening',
       unread:false, subject:d.subject||'(no subject)', snippet:d.to||'',
@@ -2457,9 +2646,10 @@ function updateCounts(){
     var b=els[i].getAttribute('data-count');
     els[i].textContent=(COUNTS[b]&&COUNTS[b].total)?String(COUNTS[b].total):'';
   }
+  /* The title is the mailbox name only (Michae, 2026-12-03): no
+     message total rides on it, on any mailbox. The counts themselves
+     still drive the unread badges and the drawer numbers above. */
   document.getElementById('box-heading').textContent=BOX_LABELS[currentBox]||'Inbox';
-  var total=COUNTS[currentBox]?(COUNTS[currentBox].total||0):0;
-  document.getElementById('box-count').textContent=total?(total+(total===1?' message':' messages')):'';
 }
 function currentList(){
   var q = (document.getElementById('search').value||'').toLowerCase().trim();
@@ -3051,7 +3241,7 @@ function render(){
   var rows=groupsEl.querySelectorAll('.row');
   for(var i=0;i<rows.length;i++){
     rows[i].addEventListener('click',function(){
-      var id=parseInt(this.getAttribute('data-id'),10);
+      var id=this.getAttribute('data-id');
       /* The release that follows a press-and-hold must not act: the hold
          already entered selection with this row selected, so its click
          would only undo that (or open the message). The flag is spent
@@ -3080,14 +3270,13 @@ function render(){
 }
 function findMsg(id){
   var found=null;
-  MESSAGES.forEach(function(x){ if(x.id===id) found=x; });
+  MESSAGES.forEach(function(x){ if(String(x.id)===String(id)) found=x; });
   return found;
 }
-/* Open-path lookup: a message's numeric id is parseInt(uid), which collides
-   whenever uids share leading digits (Gmail ids are hex strings, so whole
-   mailboxes parse to the same id). The row therefore also carries the real
-   uid, and opening resolves by uid inside the box on screen. Local drafts
-   have no uid and fall back to the id lookup. */
+/* Open-path lookup: a message's id is its uid as a string (see
+   mapMsg). The row also carries the real uid, and opening resolves
+   by uid inside the box on screen. Local drafts have no uid and
+   fall back to the id lookup. */
 function findMsgForOpen(uid, id){
   if(uid){
     var hit=null;
@@ -3607,11 +3796,14 @@ function resolveInlineAtt(im, m, used){
 function resolveInlineSrc(im, m, used){
   return resolveInlineAtt(im, m, used).src;
 }
-function blocksHtml(blocks, m, links){
+function blocksHtml(blocks, m, links, footerAt){
   var used={}, bh='';
   if(!links) links=m.bodyLinks||[];
   m._inlAtts=[];
-  blocks.forEach(function(b){
+  blocks.forEach(function(b, bIdx){
+    if(footerAt!=null && footerAt>=0 && bIdx===footerAt){
+      bh+=footDotsHtml()+'<div class="msg-footer" hidden>';
+    }
     if(b.text){
       var cls=b.h?(' class="r-head r-head-'+b.h+'"'):(b.li?' class="r-li"':'');
       bh+='<p'+cls+'>'+renderBlockText(b.text, links)+'</p>';
@@ -3629,6 +3821,7 @@ function blocksHtml(blocks, m, links){
       }
     }
   });
+  if(footerAt!=null && footerAt>=0 && footerAt<blocks.length) bh+='</div>';
   return bh;
 }
 /* After the body is on the page: an inline photo that fails to render
@@ -3655,6 +3848,100 @@ function wireInline(m){
     btn.addEventListener('click', function(){
       var a=list[parseInt(btn.getAttribute('data-dltile'),10)];
       if(a) downloadAtt(m, a, btn);
+    });
+  });
+}
+/* ---------- message footers: boilerplate behind three dots ----------
+   Display only: m.body and the send path are never touched, and the
+   quote split is unchanged. A message's tail is boilerplate when it
+   runs to the very end of the message and is made of footer-shaped
+   pieces: a signature block (short name, title and contact lines,
+   a logo image), legal or AI disclaimers, confidentiality notices,
+   unsubscribe and preferences lines, powered-by lines. The same
+   discipline as the quote rules applies: when in doubt, the words
+   stay visible. A personal sign-off ("Thanks," and a name) is
+   content, not boilerplate: it carries no footer marker, so it
+   never starts a tail. A disclaimer quoted mid-message as real
+   content, with more content after it, is not a tail either,
+   because the tail must run to the end. And if everything in the
+   message looks like footer, everything shows, with no dots. */
+var FOOT_VOCAB=/confidential|disclaimer|intended (solely )?for|privileged|unsubscribe|manage (your )?(email )?preferences|email preferences|opt[ -]?out|powered by|all rights reserved|copyright|©|this (e-?mail|message) (is|was) (sent|intended)|do not (share|forward) (this|the) (e-?mail|message)|ai[- ]generated|generated (by|using|with) (an? )?ai\b|artificial intelligence|please consider the environment|if you (are not|received) (the|this) (intended|e-?mail|message)/i;
+function footTextOf(u, links){
+  if(!u || u.img) return '';
+  var t=String(u.text!=null?u.text:u);
+  /* A link-only paragraph carries LINK tokens whose words live in the
+     links array; expand them, or an "Unsubscribe" line reads as bare
+     punctuation and the vocabulary scan misses it. */
+  if(links && links.length) t=t.replace(/\u0001LINK(\d+)\u0001/g, function(m, n){ var l=links[+n]; return l ? (' '+(l.text||'')+' ') : ' '; });
+  return t.replace(/\u0001H\d\u0001/g,'').replace(/\u0001\/?[BI]\u0001/g,'').replace(/\u0001LINK\d+\u0001/g,' ').replace(/\s+/g,' ').trim();
+}
+function footStrongText(t){
+  if(!t) return false;
+  if(FOOT_VOCAB.test(t)) return true;
+  if(/^--(\s|$)/.test(t)) return true;               /* signature delimiter */
+  if(t.length<=120 && /^(e-?mail|phone|tel|mobile|web|website)\s*[:|]/i.test(t)) return true;
+  if(t.length<=120 && /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(t) && !/[.!?]\s/.test(t)) return true;
+  return false;
+}
+function footCompat(u, links){
+  if(!u) return false;
+  if(u.img) return true;
+  var t=footTextOf(u, links);
+  if(!t) return true;
+  if(footStrongText(t)) return true;
+  if(t.length<=120) return true;                     /* signature-shaped short lines */
+  return false;
+}
+function splitFooterAt(units, links){
+  if(!units || units.length<2) return -1;
+  var i=units.length-1, strong=false;
+  while(i>=0){
+    if(!footCompat(units[i], links)) break;
+    if(!units[i].img && footStrongText(footTextOf(units[i], links))) strong=true;
+    i--;
+  }
+  var start=i+1;
+  if(start>=units.length || !strong) return -1;
+  /* The tail may not open with plain prose that merely happens to
+     be short: a short sentence of real content stays visible, and
+     the tail begins at the first genuinely footer-shaped unit. The
+     trim runs before the start check, so a message whose every unit
+     is short can still split once its opening prose is trimmed
+     away; a message that is footer from its very first unit has
+     nothing to trim and shows whole. */
+  while(start<units.length){
+    var u=units[start], t=footTextOf(u, links);
+    if(u.img || footStrongText(t)) break;
+    if(t.length>25 && /[.!?]$/.test(t)){ start++; continue; }
+    break;
+  }
+  if(start<=0 || start>=units.length) return -1;
+  var anyStrong=false;
+  for(var j=start;j<units.length;j++){ if(!units[j].img && footStrongText(footTextOf(units[j], links))) anyStrong=true; }
+  return anyStrong?start:-1;
+}
+function footDotsHtml(){
+  return '<button type="button" class="foot-dots" data-footdots aria-expanded="false" aria-label="Show the rest of this message">•••</button>';
+}
+function footerParasHtml(paras){
+  var bh=footDotsHtml()+'<div class="msg-footer" hidden>';
+  paras.forEach(function(par){ bh+='<p>'+linkifyText(par)+'</p>'; });
+  return bh+'</div>';
+}
+function splitParasFooter(paras){
+  var units=(paras||[]).map(function(t){ return {text:t}; });
+  var at=splitFooterAt(units);
+  if(at<0) return {main:paras||[], footer:null};
+  return {main:paras.slice(0,at), footer:paras.slice(at)};
+}
+function wireFooterDots(root){
+  if(!root) return;
+  root.querySelectorAll('[data-footdots]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var f=btn.nextElementSibling;
+      if(!f || !f.classList.contains('msg-footer')) return;
+      f.hidden=!f.hidden;
+      btn.setAttribute('aria-expanded', f.hidden?'false':'true');
     });
   });
 }
@@ -3800,9 +4087,12 @@ function renderThreadSegs(m){
       if(!seg||!body) return;
       var open=body.hidden;
       if(open && !body.getAttribute('data-filled')){
+        var sf=splitParasFooter(seg.paras);
         var bh='';
-        seg.paras.forEach(function(par){ bh+='<p>'+linkifyText(par)+'</p>'; });
+        sf.main.forEach(function(par){ bh+='<p>'+linkifyText(par)+'</p>'; });
+        if(sf.footer) bh+=footerParasHtml(sf.footer);
         body.innerHTML=bh;
+        wireFooterDots(body);
         body.setAttribute('data-filled','1');
       }
       body.hidden=!open;
@@ -3856,7 +4146,7 @@ function openProfile(m, from){
   var rows=rec.querySelectorAll('[data-pmsg]');
   for(var i=0;i<rows.length;i++){
     rows[i].addEventListener('click', function(){
-      var r=findMsgForOpen(this.getAttribute('data-puid'), parseInt(this.getAttribute('data-pmsg'),10));
+      var r=findMsgForOpen(this.getAttribute('data-puid'), this.getAttribute('data-pmsg'));
       if(r){ if(r.box!==currentBox) setBox(r.box); openMessage(null, r); }
     });
   }
@@ -3895,22 +4185,28 @@ function fillReader(m){
      so no dark slab or hard-edged box can appear on the card. */
   if(m.bodyBlocks && m.bodyBlocks.length){
     /* Text with the message's inline images kept as images, in
-       place, on the card cleanly (see htmlWithImageTokens). */
-    bodyEl.innerHTML=blocksHtml(m.bodyBlocks, m);
+       place, on the card cleanly (see htmlWithImageTokens). The
+       boilerplate tail, when one is detected, stops the body at
+       the three dots (see splitFooterAt; display only). */
+    bodyEl.innerHTML=blocksHtml(m.bodyBlocks, m, null, splitFooterAt(m.bodyBlocks, m.bodyLinks));
   } else if(m.body){
+    var fp=splitParasFooter(m.body);
     var bh='';
-    m.body.forEach(function(par){ bh+='<p>'+linkifyText(par)+'</p>'; });
+    fp.main.forEach(function(par){ bh+='<p>'+linkifyText(par)+'</p>'; });
+    if(fp.footer) bh+=footerParasHtml(fp.footer);
     bodyEl.innerHTML=bh;
   } else if(m.bodyHtml){
     /* Only a local draft with no text form of its own lands here;
        show its words as text, never its markup, with its own
        inserted photos still shown as photos. */
     var hw=htmlWithImageTokens(m.bodyHtml);
-    bodyEl.innerHTML=blocksHtml(parasAndBlocks(hw.text, hw.imgs, hw.links).blocks, m, hw.links);
+    var dBlocks=parasAndBlocks(hw.text, hw.imgs, hw.links).blocks;
+    bodyEl.innerHTML=blocksHtml(dBlocks, m, hw.links, splitFooterAt(dBlocks, hw.links));
   } else {
     bodyEl.innerHTML='<p>Loading…</p>';
   }
   wireInline(m);
+  wireFooterDots(bodyEl);
   renderThreadSegs(m);
   var rail=document.getElementById('r-rail');
   var atts=(m.attachmentsFull&&m.attachmentsFull.length)?m.attachmentsFull:(m.attachments||[]);
@@ -4722,7 +5018,7 @@ document.getElementById('groups').addEventListener('click', function(e){
   if(selectMode) return;
   var t=e.target && e.target.closest ? e.target.closest('[data-profile]') : null;
   if(!t) return;
-  var m=findMsg(parseInt(t.getAttribute('data-profile'),10));
+  var m=findMsg(t.getAttribute('data-profile'));
   if(m){ e.stopPropagation(); openProfile(m,'list'); }
 }, true);
 document.getElementById('r-ava').addEventListener('click', function(){ if(currentMsg) openProfile(currentMsg,'reader'); });
@@ -5005,6 +5301,90 @@ document.getElementById('set-textsize').addEventListener('click', function(){
   savePrefs();
   toast('Text size: '+textSizeOptions[tsIdx].name);
 });
+/* Background: plain (the theme's black or white, as always), or the
+   person's own photo. The photo is picked on the device, downscaled
+   on the device (long edge at most 1200px, JPEG), and stored on the
+   device only, under its own key; the prefs carry just the mode
+   flag, and the head script applies a stored photo before first
+   paint. If a photo cannot be brought under the storage cap, the
+   pick is refused with a sentence, never a silent failure. */
+var bgMode=PREFS.background==='photo'?'photo':'plain';
+var BG_STORE_KEY='bjvfi_mail_bg';
+var BG_CAP=1500000; /* data URL characters, about 1.1 MB of JPEG */
+function bgPhotoData(){ try{ return localStorage.getItem(BG_STORE_KEY)||''; }catch(e){ return ''; } }
+function applyBackground(){
+  var root=document.documentElement;
+  var data=bgMode==='photo'?bgPhotoData():'';
+  if(bgMode==='photo' && !data) bgMode='plain';
+  if(bgMode==='photo'){
+    root.setAttribute('data-bg','photo');
+    root.style.setProperty('--bg-photo','url("'+data+'")');
+  } else {
+    root.removeAttribute('data-bg');
+    root.style.removeProperty('--bg-photo');
+  }
+  var v=document.getElementById('background-val');
+  if(v) v.textContent=bgMode==='photo'?'Photo':'Plain';
+  var ed=document.getElementById('bg-editor');
+  if(ed && bgMode!=='photo') ed.hidden=true;
+}
+function setBgFromFile(file){
+  var url=URL.createObjectURL(file);
+  var img=new Image();
+  img.onload=function(){
+    URL.revokeObjectURL(url);
+    var w=img.naturalWidth||0, h=img.naturalHeight||0;
+    if(!w || !h){ toast('That photo could not be read.'); return; }
+    var scale=Math.min(1, 1200/Math.max(w,h));
+    var qualities=[0.82,0.7,0.58];
+    var data=null;
+    for(var s=0;s<4 && !data;s++){
+      var cw=Math.max(1,Math.round(w*scale)), ch=Math.max(1,Math.round(h*scale));
+      var cv=document.createElement('canvas'); cv.width=cw; cv.height=ch;
+      var cx=cv.getContext('2d');
+      if(!cx) break;
+      cx.drawImage(img,0,0,cw,ch);
+      for(var qi=0;qi<qualities.length;qi++){
+        var d=cv.toDataURL('image/jpeg',qualities[qi]);
+        if(d.length<=BG_CAP){ data=d; break; }
+      }
+      scale*=0.75;
+    }
+    if(!data){ toast('That photo is too large to use as a background.'); return; }
+    try{ localStorage.setItem(BG_STORE_KEY, data); }
+    catch(e){ toast('That photo is too large to use as a background.'); return; }
+    bgMode='photo';
+    applyBackground();
+    savePrefs();
+    toast('Background set');
+  };
+  img.onerror=function(){ URL.revokeObjectURL(url); toast('That photo could not be read.'); };
+  img.src=url;
+}
+document.getElementById('set-background').addEventListener('click', function(){
+  if(bgMode==='photo'){
+    var ed=document.getElementById('bg-editor');
+    ed.hidden=!ed.hidden;
+    return;
+  }
+  document.getElementById('bg-input').click();
+});
+document.getElementById('bg-change').addEventListener('click', function(){
+  document.getElementById('bg-input').click();
+});
+document.getElementById('bg-remove').addEventListener('click', function(){
+  try{ localStorage.removeItem(BG_STORE_KEY); }catch(e){}
+  bgMode='plain';
+  applyBackground();
+  savePrefs();
+  toast('Background removed');
+});
+document.getElementById('bg-input').addEventListener('change', function(){
+  var files=Array.prototype.slice.call(this.files||[]);
+  this.value='';
+  if(files.length) setBgFromFile(files[0]);
+});
+applyBackground();
 if(window.matchMedia){
   var schemeWatch=matchMedia('(prefers-color-scheme: dark)');
   var onSchemeChange=function(){ if(appearanceOptions[appIdx]==='Follow device') applyAppearance(); };
@@ -5828,6 +6208,176 @@ buildAccounts();
     return false;
   };
 
+/* ---------- Subscriptions page ----------
+   Senders found in the active account's Inbox by their
+   List-Unsubscribe headers, scanned header-only by the Worker (IMAP
+   and Gmail, a capped 150 message window) or read off OpenInbox's own
+   per-message parse (a capped 60 thread window). One row per sender,
+   biggest first. Unsubscribe runs each sender's fastest true path:
+   a one-click POST when offered, the sender's link opened when that
+   is all there is (reported honestly as Link opened, never as
+   unsubscribed), or a mailto sent from the account without opening
+   compose. Frequent senders with no unsubscribe at all sit in their
+   own group whose only action is Block, the settled spam sender
+   filter. The scan caches per account on the device, so the page
+   reopens instantly and revalidates in the background. */
+var SUBS={acct:'', senders:[], sel:{}, states:{}, busy:false};
+var SUBS_KEY='bjvfi_mail_subs';
+function subsCacheAll(){ try{ return JSON.parse(localStorage.getItem(SUBS_KEY)||'{}')||{}; }catch(e){ return {}; } }
+function subsCacheSave(){
+  try{ var c=subsCacheAll(); c[SUBS.acct]={at:Date.now(), senders:SUBS.senders}; localStorage.setItem(SUBS_KEY, JSON.stringify(c)); }catch(e){}
+}
+function subsDateStr(s){ var t=Date.parse(s||''); return t? fmtWhen(new Date(t).toISOString()) : ''; }
+function subsRowHtml(s, canUnsub){
+  var st=SUBS.states[s.email]||'';
+  var sel=!!SUBS.sel[s.email];
+  var meta=s.count+(s.count===1?' message':' messages')+(s.lastDate?' \u00b7 '+subsDateStr(s.lastDate):'');
+  var right= canUnsub
+    ? '<span class="sel-check'+(sel?' on':'')+'">'+(sel?checkSvg:'')+'</span>'
+    : '<button class="sel-pill" data-block="'+esc(s.email)+'" type="button">Block</button>';
+  return '<div class="subs-row" data-sub="'+esc(s.email)+'" data-can="'+(canUnsub?'1':'')+'">'
+    + '<span class="ava" data-avemail="'+esc(s.email)+'">'+esc(((s.name||s.email||'?').replace('(','').charAt(0).toUpperCase()||'?'))+'</span>'
+    + '<span class="who"><span class="subs-name">'+esc(s.name||s.email)+'</span>'
+    + '<span class="subs-addr">'+esc(s.email)+'</span>'
+    + '<span class="subs-meta">'+esc(meta)+'</span></span>'
+    + (st? '<span class="subs-state">'+esc(st)+'</span>' : '')
+    + right + '</div>';
+}
+function renderSubs(){
+  var list=document.getElementById('subs-list');
+  if(!list) return;
+  var withLu=SUBS.senders.filter(function(s){ return !!s.lu; });
+  var noLu=SUBS.senders.filter(function(s){ return !s.lu && s.count>=3; });
+  var h='';
+  if(withLu.length){
+    h+='<p class="set-label" style="margin-top:6px">With an unsubscribe option</p>';
+    withLu.forEach(function(s){ h+=subsRowHtml(s, true); });
+  }
+  if(noLu.length){
+    h+='<p class="set-label" style="margin-top:18px">No unsubscribe offered</p>';
+    noLu.forEach(function(s){ h+=subsRowHtml(s, false); });
+  }
+  if(!withLu.length && !noLu.length && SUBS.senders.length>=0 && !SUBS.scanning){
+    h='<p class="add-msg" style="padding:0 22px">No subscriptions found in the mail scanned.</p>';
+  }
+  list.innerHTML=h;
+  resolveAvatars(list);
+  updateSubsBar();
+}
+function updateSubsBar(){
+  var n=Object.keys(SUBS.sel).length;
+  var go=document.getElementById('subs-go');
+  if(go){ go.hidden = !n; go.disabled=!!SUBS.busy; go.textContent = SUBS.busy ? 'Working\u2026' : ('Unsubscribe'+(n?' ('+n+')':'')); }
+  var all=document.getElementById('subs-all');
+  if(all){
+    var total=SUBS.senders.filter(function(s){ return !!s.lu; }).length;
+    all.textContent = (total && n>=total) ? 'Deselect all' : 'Select all';
+  }
+}
+function loadSubs(){
+  var acct=currentAccountId;
+  SUBS.acct=acct; SUBS.sel={}; SUBS.states={}; SUBS.scanning=true;
+  var c=subsCacheAll()[acct];
+  SUBS.senders=(c && c.senders) ? c.senders : [];
+  renderSubs();
+  document.getElementById('subs-err').textContent='';
+  document.getElementById('subs-summary').textContent='';
+  document.getElementById('subs-state').textContent= SUBS.senders.length ? '' : 'Scanning\u2026';
+  api('subscriptions', {}).then(function(d){
+    if(SUBS.acct!==acct) return;
+    SUBS.scanning=false;
+    SUBS.senders=(d && d.senders) || [];
+    subsCacheSave();
+    document.getElementById('subs-state').textContent='';
+    renderSubs();
+  }).catch(function(e){
+    if(SUBS.acct!==acct) return;
+    SUBS.scanning=false;
+    document.getElementById('subs-state').textContent='';
+    document.getElementById('subs-err').textContent=cleanErr(e);
+    renderSubs();
+  });
+}
+function unsubOne(s){
+  var acct=SUBS.acct;
+  if(isOiEmail(acct)){
+    return api('unsubscribe', {msgId:s.lastUid}).then(function(d){
+      if(d && d.method==='one-click') return d.ok ? 'Unsubscribed' : 'Failed';
+      if(d && d.method==='mailto') return 'Sent';
+      if(d && d.method==='link'){ if(d.url) window.open(d.url,'_blank'); return 'Link opened'; }
+      return 'Failed';
+    }).catch(function(){ return 'Failed'; });
+  }
+  var lu=s.lu||{};
+  if(lu.oneClick && lu.url){
+    return api('unsub_post', {url:lu.url}).then(function(d){ return (d && d.ok) ? 'Unsubscribed' : 'Failed'; }).catch(function(){ return 'Failed'; });
+  }
+  if(lu.url){ try{ window.open(lu.url,'_blank'); }catch(e){} return Promise.resolve('Link opened'); }
+  if(lu.mailto){
+    return api('send', {to:[lu.mailto], cc:[], subject:lu.mailtoSubject||'unsubscribe', body:'unsubscribe'}).then(function(){ return 'Sent'; }).catch(function(){ return 'Failed'; });
+  }
+  return Promise.resolve('Failed');
+}
+function runSubsBulk(){
+  var picked=SUBS.senders.filter(function(s){ return s.lu && SUBS.sel[s.email]; });
+  if(!picked.length || SUBS.busy) return;
+  SUBS.busy=true; updateSubsBar();
+  var tally={done:0, linked:0, sent:0, failed:0};
+  var chain=Promise.resolve();
+  picked.forEach(function(s){
+    chain=chain.then(function(){
+      SUBS.states[s.email]='Working\u2026'; renderSubs();
+      return unsubOne(s).then(function(st){
+        SUBS.states[s.email]=st;
+        if(st==='Unsubscribed') tally.done++;
+        else if(st==='Link opened') tally.linked++;
+        else if(st==='Sent') tally.sent++;
+        else tally.failed++;
+        renderSubs();
+      });
+    });
+  });
+  chain.then(function(){
+    SUBS.busy=false; SUBS.sel={};
+    var parts=[];
+    if(tally.done) parts.push(tally.done+' unsubscribed');
+    if(tally.sent) parts.push(tally.sent+' sent');
+    if(tally.linked) parts.push(tally.linked+' needed their link opened');
+    if(tally.failed) parts.push(tally.failed+' failed');
+    document.getElementById('subs-summary').textContent=parts.join(' \u00b7 ');
+    renderSubs();
+  });
+}
+function blockSubsSender(email){
+  var s=null;
+  SUBS.senders.forEach(function(x){ if(x.email===email) s=x; });
+  if(!s) return;
+  SUBS.states[email]='Blocked';
+  /* The settled spam move, aimed at the sender's newest scanned
+     message: it files that message to Spam and creates the sender
+     filter on every account type, the same as Send to Spam does. */
+  bulkMoveMessages([{box:'inbox', uid:s.lastUid, email:s.email, local:false}], 'spam', 'Spam');
+  renderSubs();
+}
+document.getElementById('set-subs').addEventListener('click', function(){ show('subs'); loadSubs(); });
+document.getElementById('subs-all').addEventListener('click', function(){
+  var withLu=SUBS.senders.filter(function(s){ return !!s.lu; });
+  var allSel=withLu.length && withLu.every(function(s){ return SUBS.sel[s.email]; });
+  SUBS.sel={};
+  if(!allSel) withLu.forEach(function(s){ SUBS.sel[s.email]=true; });
+  renderSubs();
+});
+document.getElementById('subs-go').addEventListener('click', runSubsBulk);
+document.getElementById('subs-list').addEventListener('click', function(e){
+  var blk=e.target.closest ? e.target.closest('[data-block]') : null;
+  if(blk){ blockSubsSender(blk.getAttribute('data-block')); return; }
+  var row=e.target.closest ? e.target.closest('[data-sub]') : null;
+  if(!row || row.getAttribute('data-can')!=='1') return;
+  var em=row.getAttribute('data-sub');
+  if(SUBS.sel[em]) delete SUBS.sel[em]; else SUBS.sel[em]=true;
+  renderSubs();
+});
+
   /* ---------- Last-account removal fix ----------
      Removing an account must work down to zero: no stale bjvfi_mail_last pointer,
      no leftover session, and the OpenInbox cookie session logged out even when the
@@ -5870,13 +6420,14 @@ buildAccounts();
 })();
 
 /* ---------- Pinned list head: hide on scroll down, return on scroll up ----------
-   The head floats over the list on its solid backing (see the CSS
-   block). A scroll listener on the real scroller (.list-wrap) watches
-   direction: down past a small deadband tucks the head away, any
+   Only the top row floats over the list, on no backing at all (see
+   the CSS block); the mailbox title row scrolls with the content.
+   A scroll listener on the real scroller (.list-wrap) watches
+   direction: down past a small deadband tucks the row away, any
    upward move brings it straight back, and at the top it is always
-   shown. The list's top padding is fitted to the head's measured
+   shown. The list's top padding is fitted to the row's measured
    height so the at-rest layout is pixel-identical to the in-flow
-   head it replaces. Entering the list view resets the head to
+   head it replaces. Entering the list view resets the row to
    shown, the same reset the account-removal wrapper above applies
    to show() callers by name. */
 (function(){
