@@ -445,13 +445,26 @@
 .create-domains{display:flex;gap:8px;margin-bottom:8px}
 .create-domains button{flex:1;height:40px;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;color:var(--ink);font-size:14px;cursor:pointer}
 .create-domains button.picked{background:var(--gold);color:#1a1d21;font-weight:700}
-/* Mailbox passwords: the account rows in the owner's set-password
-   sheet. Address first and strongest, name under it, both in the main
-   color at full strength; the picked row carries the glass wash. */
+/* Admin page: the account rows in the owner's account list (the same
+   rows the old Mailbox passwords sheet used). Address first and
+   strongest, name under it, both in the main color at full strength;
+   the picked row carries the glass wash. */
 .pw-row{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;padding:10px;border-radius:14px;text-align:left;color:var(--ink)}
 .pw-row:active,.pw-row:hover,.pw-row.picked{background:var(--glass)}
 .pw-row .pe{font-size:15px;font-weight:600;overflow-wrap:anywhere}
 .pw-row .pn{font-size:13px;overflow-wrap:anywhere}
+/* Admin page pieces: the create form and the account editor sit in
+   frosted cards; the delete action and its confirmation use the
+   app's delete red. */
+.adm-form{padding:6px 16px 14px}
+.adm-list-wrap{padding:2px 10px 10px}
+.adm-edit{padding:0 16px 14px}
+.adm-edit input{width:100%;height:48px;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;padding:0 13px;outline:0;margin-bottom:8px;color:var(--ink)}
+.adm-edit .go{width:100%;height:48px;border-radius:999px;background:var(--gold);color:#1a1d21;font-weight:700;font-size:15px}
+.adm-del{width:100%;height:48px;border-radius:999px;background:var(--glass);color:var(--del);font-weight:700;font-size:15px;margin-top:10px}
+.adm-confirm-text{font-size:14.5px;line-height:1.45;padding:12px 2px 2px;overflow-wrap:anywhere}
+.adm-del-solid{width:100%;height:48px;border-radius:999px;background:var(--del);color:#fff;font-weight:700;font-size:15px;margin-top:10px}
+.adm-cancel{width:100%;height:48px;border-radius:999px;background:var(--glass);color:var(--ink);font-weight:600;font-size:15px;margin-top:8px}
 /* Change password editor in Settings, same field language as the
    account forms. */
 .pw-editor input{width:100%;height:48px;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;padding:0 13px;outline:0;margin-bottom:8px;color:var(--ink)}
@@ -613,31 +626,7 @@ html[data-theme="dark"] .toast,html[data-theme="dark"] .undo-toast{background:rg
           <input type="password" id="add-appw" placeholder="App password" autocomplete="current-password" hidden>
           <button class="go" id="add-account-btn" type="button">Add account</button>
         </div>
-        <button class="acct-action" id="acct-create-toggle" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Create a mailbox</button>
-        <div class="add-form" id="create-form" hidden>
-          <p class="acct-label">New mailbox</p>
-          <p class="add-err" id="create-err"></p>
-          <input type="text" id="create-name" placeholder="Name (optional)" autocomplete="name">
-          <div class="create-domains" id="create-domains">
-            <button type="button" data-domain="mails.bjvfi.com" class="picked">@mails.bjvfi.com</button>
-            <button type="button" data-domain="mail.bjvfi.com">@mail.bjvfi.com</button>
-            <button type="button" data-domain="bjvfi.com">@bjvfi.com</button>
-          </div>
-          <div class="create-addr"><input type="text" id="create-local" placeholder="Address name" autocomplete="off"><span class="create-suffix" id="create-suffix">@mails.bjvfi.com</span></div>
-          <input type="password" id="create-pass" placeholder="Password" autocomplete="new-password">
-          <button class="go" id="create-mailbox-btn" type="button">Create mailbox</button>
-        </div>
-        <button class="acct-action" id="acct-pw-toggle" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15.5" r="4.5"/><path d="M11.3 12.2 20 3.5"/><path d="M15.5 8l3 3"/></svg>Mailbox passwords</button>
-        <div class="add-form" id="pw-form" hidden>
-          <p class="acct-label">Set a new password</p>
-          <p class="add-err" id="pw-err"></p>
-          <div id="pw-list"></div>
-          <div id="pw-edit" hidden>
-            <p class="acct-label" id="pw-edit-for"></p>
-            <input type="password" id="pw-new" placeholder="New password" autocomplete="new-password">
-            <button class="go" id="pw-set-btn" type="button">Set password</button>
-          </div>
-        </div>
+        <button class="acct-action" id="acct-admin" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/></svg>Admin</button>
         <button class="acct-action google" id="google-btn" type="button"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.66-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.39 3.58v2.97h3.87c2.26-2.09 3.57-5.16 3.57-8.74z"/><path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.87-2.97c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.29v3.07A11.99 11.99 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.27 14.31A7.2 7.2 0 0 1 4.89 12c0-.8.14-1.58.38-2.31V6.62H1.29a12 12 0 0 0 0 10.76l3.98-3.07z"/><path fill="#EA4335" d="M12 4.74c1.76 0 3.35.61 4.6 1.8l3.44-3.44A11.98 11.98 0 0 0 12 0 12 12 0 0 0 1.29 6.62l3.98 3.07C6.22 6.85 8.87 4.74 12 4.74z"/></svg>Sign in with Google</button>
         <button class="acct-action" id="acct-settings"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</button>
       </div>
@@ -841,6 +830,53 @@ html[data-theme="dark"] .toast,html[data-theme="dark"] .undo-toast{background:rg
   </div>
 </section>
 
+<!-- ============ ADMIN ============ -->
+<section class="view" id="view-admin">
+  <div class="sub-wrap">
+    <div class="sub-top">
+      <button class="icon-btn" data-back aria-label="Back to list"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#3c4043" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
+      <span style="font-size:19px;font-weight:700">Admin</span>
+    </div>
+    <p class="set-label">Setup</p>
+    <div class="set-card" id="adm-setup">
+      <div class="set-row">Loading</div>
+    </div>
+    <p class="set-label">Create a mailbox</p>
+    <div class="set-card">
+      <div class="add-form adm-form" id="create-form">
+        <p class="add-err" id="create-err"></p>
+        <input type="text" id="create-name" placeholder="Name (optional)" autocomplete="name">
+        <div class="create-domains" id="create-domains">
+          <button type="button" data-domain="mails.bjvfi.com" class="picked">@mails.bjvfi.com</button>
+          <button type="button" data-domain="mail.bjvfi.com">@mail.bjvfi.com</button>
+          <button type="button" data-domain="bjvfi.com">@bjvfi.com</button>
+        </div>
+        <div class="create-addr"><input type="text" id="create-local" placeholder="Address name" autocomplete="off"><span class="create-suffix" id="create-suffix">@mails.bjvfi.com</span></div>
+        <input type="password" id="create-pass" placeholder="Password" autocomplete="new-password">
+        <button class="go" id="create-mailbox-btn" type="button">Create mailbox</button>
+      </div>
+    </div>
+    <p class="set-label">Accounts</p>
+    <div class="set-card">
+      <div class="adm-list-wrap">
+        <p class="add-err" id="adm-err"></p>
+        <div id="adm-list"></div>
+      </div>
+      <div class="adm-edit" id="adm-edit" hidden>
+        <p class="acct-label" id="adm-edit-for"></p>
+        <input type="password" id="adm-new" placeholder="New password" autocomplete="new-password">
+        <button class="go" id="adm-set-btn" type="button">Set password</button>
+        <button class="adm-del" id="adm-del-btn" type="button">Delete account</button>
+        <div id="adm-confirm" hidden>
+          <p class="adm-confirm-text" id="adm-confirm-text"></p>
+          <button class="adm-del-solid" id="adm-del-confirm-btn" type="button">Delete for good</button>
+          <button class="adm-cancel" id="adm-del-cancel-btn" type="button">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <div class="toast" id="toast" role="status">Done</div>
 <div class="undo-toast" id="undo-toast" role="status" hidden><span id="undo-msg">Moved to Trash</span><button class="undo-btn" id="undo-btn" type="button">Undo</button></div>
 
@@ -1040,10 +1076,18 @@ function oiFetch(email, path, opts){
     }
     var payload={token:tok, path:path, method:method};
     if(opts.body!==undefined) payload.body=opts.body;
+    /* Two calls carry bytes, not JSON: an attachment upload (the file
+       rides the envelope base64 and the Worker forwards it raw) and an
+       attachment download (the Worker hands the bytes back base64). */
+    if(opts.raw){ payload.rawB64=opts.raw.data; payload.rawType=opts.raw.type||'application/octet-stream'; payload.rawName=opts.raw.name||'attachment'; }
+    if(opts.binary) payload.expectBinary=true;
     return fetch(API+'/oi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
       .then(function(r){ return r.json().catch(function(){ return {}; }); })
       .then(function(d){
         if(d && d.token && SESSIONS[email]){ SESSIONS[email].token=d.token; saveSessions(); }
+        if(opts.binary && d && !d.error && (d.oiStatus||0)<400 && typeof d.dataB64==='string'){
+          return {b64:d.dataB64, type:d.contentType||''};
+        }
         if(d && d.error){
           var e1=new Error(/session expired/i.test(d.error)?'session expired, sign in again':d.error);
           e1.code='oi_worker'; throw e1;
@@ -1063,6 +1107,18 @@ function oiFetch(email, path, opts){
       });
   }
   return attempt(1);
+}
+/* Attachment bytes for OpenInbox accounts. Uploads go to OpenInbox's
+   own store (POST /uploads, the file as the raw body through the
+   relay's binary door) and come back with an id the draft then
+   carries; downloads read one attachment's bytes back the same way
+   (GET /attachments/:id). Both ride the per-account relay token, like
+   every other OpenInbox call. */
+function oiUpload(email, att){
+  return oiFetch(email,'/uploads',{method:'POST', raw:{name:att.name||'attachment', type:att.type||'application/octet-stream', data:att.data}});
+}
+function oiAttB64(email, attId){
+  return oiFetch(email,'/attachments/'+attId,{binary:true}).then(function(r){ return (r&&r.b64)||''; });
 }
 function oiOwnerEmail(except){
   var ids=Object.keys(SESSIONS||{});
@@ -1125,20 +1181,49 @@ function oiProvision(localPart, displayName, password, domain){
     return oiFetch(currentAccountId,'/admin/provision-mailbox',{method:'POST',body:body});
   });
 }
-/* Mailbox passwords: the owner sets the password of any account on
-   his own system (POST /api/admin/users/:id/set-password, owner-only
-   on the server, the chosen password validated there and the forced
-   first-login change cleared). The entry point sits with Create a
-   mailbox and shows under the same condition. Setting a password
-   drops that account's OpenInbox sessions on the server, so a copy
-   of it signed in on this device is dropped here too, ready to sign
-   in fresh with the new password. */
+/* Admin page: the owner's whole setup on its own screen, opened from
+   the single Admin entry in the account dropdown. The entry shows
+   only when the signed-in own-system account's stored role is
+   'owner', and the server enforces the same gate on every call. The
+   page holds the Create a mailbox form (provision-mailbox, above)
+   and every account on the system (GET /admin/users) with two
+   actions: Set password (POST /api/admin/users/:id/set-password,
+   the chosen password validated on the server, the forced
+   first-login change cleared) and Delete account
+   (POST /api/admin/users/:id/delete, which removes the account, its
+   own mailbox with all its mail, and the mailbox's Email Routing
+   rule; the server refuses the owner account, the caller's own
+   account, and an account whose mailbox is its domain's catch-all).
+   Setting a password or deleting an account drops that account's
+   sessions on the server, so a copy of it signed in on this device
+   is dropped here too. */
 function oiSetUserPassword(userId, password){
   return oiFetch(currentAccountId,'/admin/users/'+userId+'/set-password',{method:'POST',body:{password:password}});
 }
-var PW_TARGET=null;
-function renderPwList(users){
-  var list=document.getElementById('pw-list');
+function oiDeleteUser(userId){
+  return oiFetch(currentAccountId,'/admin/users/'+userId+'/delete',{method:'POST',body:{}});
+}
+/* Drop every local copy of an own-system account (its server sessions
+   are already dead), then call done once the copies are actually
+   gone, so the caller's own toast is the one left standing.
+   removeAccount navigates on its own when the dropped account was
+   the one on screen. */
+function dropLocalCopies(email, done){
+  var actorId=currentAccountId;
+  var keys=Object.keys(SESSIONS).filter(function(key){
+    return isOiAccount(key) && acctEmailOf(key).toLowerCase()===String(email||'').toLowerCase();
+  });
+  keys.forEach(function(key){ removeAccount(key); });
+  var tries=0;
+  (function settle(){
+    var left=keys.some(function(key){ return !!SESSIONS[key]; });
+    if(left && ++tries<30) return setTimeout(settle, 100);
+    done(actorId);
+  })();
+}
+var ADM_TARGET=null;
+function renderAdmList(users){
+  var list=document.getElementById('adm-list');
   list.innerHTML='';
   (users||[]).forEach(function(u){
     var b=document.createElement('button');
@@ -1146,42 +1231,67 @@ function renderPwList(users){
     var e=document.createElement('span'); e.className='pe'; e.textContent=u.email||'';
     b.appendChild(e);
     var boxes=(u.mailboxes||[]).map(function(x){ return x.address; }).filter(function(a){ return a && a.toLowerCase()!==String(u.email||'').toLowerCase(); });
-    var sub=(u.name||'')+(boxes.length?' · '+boxes.join(', '):'');
+    var sub=(u.name||'')+(u.role==='owner'?' · Owner':'')+(boxes.length?' · '+boxes.join(', '):'');
     if(sub){ var n=document.createElement('span'); n.className='pn'; n.textContent=sub; b.appendChild(n); }
     b.addEventListener('click', function(){
-      PW_TARGET=u;
+      ADM_TARGET=u;
       list.querySelectorAll('.pw-row').forEach(function(x){ x.classList.toggle('picked', x===b); });
-      document.getElementById('pw-edit-for').textContent='New password for '+(u.email||'');
-      document.getElementById('pw-new').value='';
-      document.getElementById('pw-err').textContent='';
-      document.getElementById('pw-edit').hidden=false;
-      document.getElementById('pw-new').focus();
+      document.getElementById('adm-edit-for').textContent='Account: '+(u.email||'');
+      document.getElementById('adm-new').value='';
+      document.getElementById('adm-err').textContent='';
+      document.getElementById('adm-confirm').hidden=true;
+      document.getElementById('adm-del-btn').hidden=false;
+      document.getElementById('adm-edit').hidden=false;
     });
     list.appendChild(b);
   });
   if(!list.children.length){
-    var p=document.createElement('p'); p.className='acct-label'; p.textContent='No mailboxes found.';
+    var p=document.createElement('p'); p.className='acct-label'; p.textContent='No accounts found.';
     list.appendChild(p);
   }
 }
-function loadPwList(){
-  PW_TARGET=null;
-  document.getElementById('pw-edit').hidden=true;
-  document.getElementById('pw-err').textContent='';
-  oiFetch(currentAccountId,'/admin/users').then(function(users){
-    renderPwList(users);
+function loadAdminPage(){
+  ADM_TARGET=null;
+  document.getElementById('adm-edit').hidden=true;
+  document.getElementById('adm-err').textContent='';
+  document.getElementById('create-err').textContent='';
+  var card=document.getElementById('adm-setup');
+  card.innerHTML='';
+  var loading=document.createElement('div'); loading.className='set-row'; loading.textContent='Loading';
+  card.appendChild(loading);
+  return oiFetch(currentAccountId,'/admin/domains').then(function(domains){
+    card.innerHTML='';
+    (domains||[]).forEach(function(d){
+      var row=document.createElement('div'); row.className='set-row';
+      row.appendChild(document.createTextNode(d.name||''));
+      var v=document.createElement('span'); v.className='val';
+      var n=d.addresses||0;
+      v.textContent=n+' address'+(n===1?'':'es');
+      row.appendChild(v);
+      card.appendChild(row);
+    });
+    if(!card.children.length){
+      var r=document.createElement('div'); r.className='set-row'; r.textContent='No domains connected.';
+      card.appendChild(r);
+    }
+  }).catch(function(){}).then(function(){
+    return oiFetch(currentAccountId,'/admin/users');
+  }).then(function(users){
+    renderAdmList(users);
+    var row=document.createElement('div'); row.className='set-row';
+    row.appendChild(document.createTextNode('Accounts'));
+    var v=document.createElement('span'); v.className='val'; v.textContent=String((users||[]).length);
+    row.appendChild(v);
+    card.appendChild(row);
   }).catch(function(er){
-    document.getElementById('pw-err').textContent=cleanErr(er);
+    document.getElementById('adm-err').textContent=cleanErr(er);
   });
 }
 function updateCreateVisibility(){
-  var btn=document.getElementById('acct-create-toggle');
+  var btn=document.getElementById('acct-admin');
   if(!btn) return;
   var showIt = isOiAccount(currentAccountId) && oiRole(currentAccountId)==='owner';
   btn.hidden=!showIt;
-  if(!showIt){ var f=document.getElementById('create-form'); if(f) f.hidden=true; }
-  var pb=document.getElementById('acct-pw-toggle');
-  if(pb){ pb.hidden=!showIt; if(!showIt){ var pf=document.getElementById('pw-form'); if(pf) pf.hidden=true; } }
 }
 function oiBoxId(email){
   if(OI_BOX[email]) return Promise.resolve(OI_BOX[email]);
@@ -1232,9 +1342,77 @@ function oiList(email, box){
   return oiBoxId(email).then(function(id){
     return oiFetch(email,'/threads?mailbox='+id+'&view='+box).then(function(d){
       var msgs=(d.threads||[]).map(oiListItem);
+      oiFillRowPreviews(email, box, d.threads||[]);
       return oiCounts(email).then(function(counts){ return {messages:msgs, counts:counts}; })
         .catch(function(){ return {messages:msgs}; });
     });
+  });
+}
+/* Row previews for OpenInbox accounts. The thread list carries no
+   attachment detail beyond hasAttachments, so a row that has
+   attachments earns its preview in the background: the thread's
+   newest message names its attachments, the first stored photo's
+   bytes come down through the relay, and a small copy is kept in the
+   same on-device thumb cache the other account types use (their
+   server sends a ready-made thumbnail; here the photo itself is the
+   source, so the small copy is made on the device). The row's
+   attachment names and sizes become real at the same time. */
+var OI_THUMB_BUSY={};
+function downscaleThumb(b64, type){
+  return new Promise(function(res){
+    var img=new Image();
+    img.onload=function(){
+      try{
+        var w=img.naturalWidth, h=img.naturalHeight;
+        if(!w || !h){ res(''); return; }
+        var sc=Math.min(1, 320/Math.max(w,h));
+        var cv=document.createElement('canvas');
+        cv.width=Math.max(1,Math.round(w*sc)); cv.height=Math.max(1,Math.round(h*sc));
+        cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+        var url=cv.toDataURL('image/jpeg',0.72);
+        res(url.slice(url.indexOf(',')+1));
+      }catch(e){ res(''); }
+    };
+    img.onerror=function(){ res(''); };
+    img.src='data:'+(type||'image/jpeg')+';base64,'+b64;
+  });
+}
+function oiFillRowPreviews(email, box, threads){
+  var started=0;
+  threads.forEach(function(t){
+    if(!t.hasAttachments || started>=10) return;
+    var uid=String(t.id);
+    var key=thumbKey(email, box, uid);
+    if(THSTORE[key] || OI_THUMB_BUSY[key]) return;
+    var live=null;
+    MESSAGES.forEach(function(m){ if(m.acct===email && m.box===box && String(m.uid)===uid) live=m; });
+    if(live && live.thumb) return;
+    started++;
+    OI_THUMB_BUSY[key]=1;
+    oiFetch(email,'/threads/'+t.id).then(function(d){
+      var msgs=d.messages||[];
+      var newest=msgs.length?msgs[msgs.length-1]:null;
+      if(!newest) return;
+      var atts=newest.attachments||[];
+      var m=null;
+      MESSAGES.forEach(function(x){ if(x.acct===email && x.box===box && String(x.uid)===uid) m=x; });
+      if(m && atts.length) m.attachments=atts.map(function(a){ return {name:a.filename||'attachment', type:a.contentType||'', size:a.size||0}; });
+      var img=null;
+      for(var i=0;i<atts.length;i++){
+        var a=atts[i];
+        if(a.stored && /^image\//i.test(a.contentType||'') && a.size>0 && a.size<=6291456){ img=a; break; }
+      }
+      if(!img || !m) return;
+      return oiAttB64(email, img.id).then(function(b64){
+        if(!b64) return;
+        return downscaleThumb(b64, img.contentType).then(function(th){
+          if(!th) return;
+          m.thumb=th; m.thumbType='image/jpeg';
+          cacheThumb(m);
+          if(currentBox===box && currentAccountId===email) render();
+        });
+      });
+    }).catch(function(){}).then(function(){ delete OI_THUMB_BUSY[key]; });
   });
 }
 function oiGet(email, threadId){
@@ -1246,15 +1424,35 @@ function oiGet(email, threadId){
       var to0=(newest.to&&newest.to[0])||{};
       var toFull=(newest.to||[]).map(function(a){ return a.name?(a.name+' <'+a.address+'>'):a.address; }).join(', ');
       var prev=msgs.slice(0,-1).map(function(mm){
-        return {date:fmtWhen(new Date(mm.sentAt).toISOString()), text:mm.text||(mm.html?stripHtml(mm.html):'')};
+        return {date:fmtWhen(new Date(mm.sentAt).toISOString()), fromName:(mm.from&&mm.from.name)||'', fromEmail:(mm.from&&mm.from.address)||'', text:mm.text||(mm.html?stripHtml(mm.html):'')};
       });
-      return {
+      var atts=(newest.attachments||[]).map(function(a){ return {name:a.filename||'attachment', type:a.contentType||'', size:a.size||0, data:null, cid:a.contentId||'', oiAttId:a.id, stored:!!a.stored}; });
+      var out={
         fromName:(newest.from&&newest.from.name)||'', fromEmail:(newest.from&&newest.from.address)||'',
         toName:to0.name||'', toEmail:to0.address||'', to:toFull,
         body:newest.text||'', html:newest.html||'', oiId:newest.id||null, messageId:newest.messageId||'',
         prev:prev,
-        attachments:(newest.attachments||[]).map(function(a){ return {name:a.filename||'attachment', type:a.contentType||'', size:a.size||0, data:null}; })
+        attachments:atts
       };
+      /* Stored attachment contents ride along, the way the Worker's
+         get returns them for the other account types: images and
+         PDFs, 2.5 MB per file and 6 MB per message. Anything past
+         the caps (or never stored, which is every attachment from
+         before attachment storage was switched on) keeps its name
+         and size only. Inline images resolve from these same bytes
+         by cid in the reader. */
+      var total=0;
+      var chain=Promise.resolve();
+      atts.forEach(function(a){
+        if(!a.stored || !a.oiAttId) return;
+        if(!(/^image\//i.test(a.type) || a.type==='application/pdf')) return;
+        if(!(a.size>0) || a.size>2621440 || total+a.size>6291456) return;
+        total+=a.size;
+        chain=chain.then(function(){
+          return oiAttB64(email, a.oiAttId).then(function(b64){ if(b64) a.data=b64; }).catch(function(){});
+        });
+      });
+      return chain.then(function(){ return out; });
     });
   });
 }
@@ -1264,12 +1462,33 @@ function oiAction(email, threadId, action){
   });
 }
 function oiSend(email, payload){
-  /* Attachments and inline photos are not carried: this OpenInbox
-     instance has attachment storage off, so the API cannot take them. */
+  /* Files and photos upload first, each to OpenInbox's own store,
+     and the draft carries their ids; the send then goes out with
+     them through Brevo like any other mail. Inline photos travel as
+     attachments too: Brevo's sending API has no way to embed a photo
+     inside the text, so a photo placed in the body arrives as an
+     attached photo rather than a broken picture in the text (the
+     [photo] markers come out of the text, the same as the Worker's
+     own send does). An upload that fails fails the whole send with
+     the server's sentence, so nothing is ever dropped quietly. */
   return oiBoxId(email).then(function(id){
     var to=(payload.to||[]).map(function(a){ return {name:'', address:a}; });
-    return oiFetch(email,'/drafts',{method:'POST',body:{mailboxId:id, from:email, to:to, cc:[], bcc:[], subject:payload.subject||'', text:payload.body||'', html:'', replyToMessageId:payload.replyOiId||undefined}})
-      .then(function(d){ return oiFetch(email,'/drafts/'+d.id+'/send',{method:'POST',body:{}}); });
+    var files=[];
+    (payload.attachments||[]).forEach(function(a){ files.push(a); });
+    (payload.inlineImages||[]).forEach(function(a){ files.push(a); });
+    var chain=Promise.resolve([]);
+    files.forEach(function(a){
+      chain=chain.then(function(ids){
+        return oiUpload(email, a).then(function(u){ ids.push(u.id); return ids; });
+      });
+    });
+    return chain.then(function(uploadIds){
+      var text=(payload.body||'').split('\n').filter(function(l){ return l.trim()!=='[photo]'; }).join('\n');
+      var body={mailboxId:id, from:email, to:to, cc:[], bcc:[], subject:payload.subject||'', text:text, html:'', replyToMessageId:payload.replyOiId||undefined};
+      if(uploadIds.length) body.uploadIds=uploadIds;
+      return oiFetch(email,'/drafts',{method:'POST',body:body})
+        .then(function(d){ return oiFetch(email,'/drafts/'+d.id+'/send',{method:'POST',body:{}}); });
+    });
   });
 }
 var OI_ACTIONS={
@@ -1869,8 +2088,6 @@ function closeAcctDrop(){
   document.getElementById('acct-drop').hidden=true;
   document.getElementById('acct-backdrop').hidden=true;
   document.getElementById('add-form').hidden=true;
-  var cf=document.getElementById('create-form'); if(cf) cf.hidden=true;
-  var pf=document.getElementById('pw-form'); if(pf) pf.hidden=true;
 }
 
 /* ---------- list ---------- */
@@ -2477,6 +2694,65 @@ function splitParas(text){
 function cleanBodyText(text){
   return String(text||'').split('\n').filter(function(l){ return l.trim()!=='[photo]'; }).join('\n');
 }
+/* Who an "On ... wrote:" attribution line names, and when it was
+   written: the quoted message's own identity, read off the line the
+   boundary logic already finds. The remainder after the date and
+   time is the person ("Michae <contact@bjvfi.com>", a bare address,
+   or just a name). */
+var ATTR_DATE_RE=/((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+)?(?:\d{4}-\d{2}-\d{2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{4})(?:,?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|am|pm)?)?/;
+function attrDateOf(line){ var m=String(line||'').match(ATTR_DATE_RE); return m?m[0].replace(/\s+/g,' ').replace(/\s+at\s+/i,' ').trim():''; }
+function parseAttributionLine(line){
+  var t=String(line||'').trim();
+  var m=t.match(/^On (.+) wrote:\s*$/);
+  if(!m) return null;
+  var inner=m[1];
+  var rest=inner.replace(ATTR_DATE_RE,'').replace(/^[\s,]+/,'').replace(/[\s,]+$/,'');
+  rest=rest.replace(/^at\s+/i,'').trim();
+  var email='';
+  var em=rest.match(/<([^>]+)>/);
+  if(em){ email=em[1].trim(); rest=(rest.slice(0,em.index)+' '+rest.slice(em.index+em[0].length)).replace(/\s+/g,' ').trim(); }
+  else{
+    var em2=rest.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+    if(em2){ email=em2[0]; rest=(rest.slice(0,em2.index)+' '+rest.slice(em2.index+em2[0].length)).replace(/\s+/g,' ').replace(/,$/,'').trim(); }
+  }
+  var name=rest.replace(/^["']+|["']+$/g,'').trim();
+  return {date:attrDateOf(t), name:name, email:email};
+}
+/* A Gmail plain-text quote carries no ">" markers at all: the
+   attribution line, then the quoted words as plain lines to the end
+   of the message. That shape counts as an attribution only when it
+   is complete (a full date, a time, and a named or addressed
+   person): a story's "On Friday, June 3, Dana wrote:" has none of
+   those and never cuts. */
+function strongAttributionLine(line){
+  var m=String(line||'').trim().match(/^On (.+) wrote:\s*$/);
+  if(!m) return null;
+  if(!ATTR_DATE_RE.test(m[1])) return null;
+  if(!/\d{1,2}:\d{2}/.test(m[1])) return null;
+  var p=parseAttributionLine(line);
+  if(!p||(!p.name&&!p.email)) return null;
+  return p;
+}
+/* Consume an attribution at the head of a segment's text, as a whole
+   line or glued onto the first line: it introduces the segment, the
+   way it does in the text split, and is never content. The identity
+   it names rides along. The glued form is consumed only when the
+   attribution is complete, so a sentence that merely opens with
+   "On ... wrote:" as prose is left alone. */
+function leadAttribution(text){
+  var t=String(text||'').replace(/^\s+/,'');
+  var nl=t.indexOf('\n');
+  var first=(nl>=0?t.slice(0,nl):t).trim();
+  if(/^On .{1,220} wrote:\s*$/.test(first)){
+    return {text:(nl>=0?t.slice(nl+1).replace(/^\s+/,''):''), id:parseAttributionLine(first)};
+  }
+  var gm=t.match(/^On .{1,220}? wrote:\s*/);
+  if(gm&&gm[0].length<t.length){
+    var id=strongAttributionLine(gm[0].trim());
+    if(id) return {text:t.slice(gm[0].length).replace(/^\s+/,''), id:id};
+  }
+  return {text:t, id:null};
+}
 /* Split a Gmail-style quoted chain out of a plain-text body. Some bodies
    (every OpenInbox message, since that engine stores the raw text) carry
    the whole history inside the newest message: an "On <date> <Name>
@@ -2517,10 +2793,21 @@ function splitPlainQuote(text){
       if(isQ(lines[j])){ hasQ=true; break; }
       if(lines[j].trim()) break;
     }
-    if(!hasQ) continue;
-    var t=tailCheck(i);
-    if(t===-2) continue;
-    cut=i; sigAt=t; break;
+    if(hasQ){
+      var t=tailCheck(i);
+      if(t===-2) continue;
+      cut=i; sigAt=t; break;
+    }
+    /* No ">" lines follow: the Gmail plain shape, where the quoted
+       words run unmarked to the end of the message. The complete
+       attribution is the boundary. There is no signature rescue in
+       this shape, because the quoted message's own closing lines
+       are unmarked too and belong to it. */
+    if(!strongAttributionLine(lines[i])) continue;
+    var hasText=false;
+    for(var j2=i+1;j2<lines.length;j2++){ if(lines[j2].trim()){ hasText=true; break; } }
+    if(!hasText) continue;
+    cut=i; break;
   }
   if(cut<0) return {main:String(text||''), prev:[]};
   var dateRe=/((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+)?(?:\d{4}-\d{2}-\d{2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{4})(?:,?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|am|pm)?)?/;
@@ -2530,11 +2817,13 @@ function splitPlainQuote(text){
   var main=mainLines.join('\n').replace(/\n{3,}/g,'\n\n').trim();
   var qEnd=(sigAt>=0)?sigAt:lines.length;
   var quoted=lines.slice(cut+1,qEnd).map(function(l){ return l.replace(/^\s*> ?/,''); });
-  var segs=[]; var cur={date:segDate(lines[cut]), lines:[]};
+  var segs=[]; var firstId=parseAttributionLine(lines[cut]);
+  var cur={date:segDate(lines[cut]), fromName:firstId?firstId.name:'', fromEmail:firstId?firstId.email:'', lines:[]};
   quoted.forEach(function(l, idx){
     if(onRe.test(l.trim())){
       segs.push(cur);
-      cur={date:segDate(l), lines:[]};
+      var nid=parseAttributionLine(l);
+      cur={date:segDate(l), fromName:nid?nid.name:'', fromEmail:nid?nid.email:'', lines:[]};
       /* The next message in the chain sits one quote level deeper;
          that level comes off its lines too, so its text reads clean. */
       for(var k=idx+1;k<quoted.length;k++) quoted[k]=quoted[k].replace(/^\s*> ?/,'');
@@ -2544,7 +2833,7 @@ function splitPlainQuote(text){
   });
   segs.push(cur);
   var prev=segs.map(function(sg){
-    return {date:sg.date, text:sg.lines.join('\n').replace(/\n{3,}/g,'\n\n').trim()};
+    return {date:sg.date, fromName:sg.fromName||'', fromEmail:sg.fromEmail||'', text:sg.lines.join('\n').replace(/\n{3,}/g,'\n\n').trim()};
   }).filter(function(sg){ return !!sg.text; });
   return {main:main, prev:prev};
 }
@@ -2844,11 +3133,18 @@ function renderThreadSegs(m){
   html+='<button type="button" class="thread-divider" data-thread-toggle aria-expanded="false" aria-label="Show '+segs.length+' earlier messages"><span class="thread-count">'+segs.length+'</span></button>';
   html+='<div class="thread-cards" data-thread-cards hidden>';
   segs.forEach(function(s, idx){
+    /* A segment wears its own sender when it carries one (the
+       attribution it was quoted under, or the message itself on the
+       OpenInbox path); only a segment with no identity of its own
+       falls back to the person who opened the thread. */
+    var sp=(s.fromName||s.fromEmail)?{name:s.fromName||s.fromEmail, email:s.fromEmail||''}:p;
+    var sInitial=(sp.name||'?').replace('(','').charAt(0).toUpperCase()||'?';
+    var sColor=s.fromEmail?colorFor(s.fromEmail):m.color;
     var prev=((s.paras[0]||'').replace(/\s+/g,' ')).trim();
     html+='<div class="thread-sec">'
       +'<button class="thread-head" data-tsec="'+idx+'" aria-expanded="false">'
-      +'<span class="ava" data-tprofile="'+idx+'" role="button" aria-label="Profile of '+esc(p.name)+'" style="background:'+m.color+'"'+(p.email?' data-avemail="'+esc(p.email)+'"':'')+'>'+esc(initial)+'</span>'
-      +'<span class="th-main"><span class="th-name">'+esc(p.name)+(s.date?' <span class="th-date-inline" style="font-weight:500;color:var(--ink);font-size:13px;margin-left:6px">'+esc(s.date)+'</span>':'')+'</span><span class="th-prev">'+esc(prev)+'</span></span>'
+      +'<span class="ava" data-tprofile="'+idx+'" role="button" aria-label="Profile of '+esc(sp.name)+'" style="background:'+sColor+'"'+(sp.email?' data-avemail="'+esc(sp.email)+'"':'')+'>'+esc(sInitial)+'</span>'
+      +'<span class="th-main"><span class="th-name">'+esc(sp.name)+(s.date?' <span class="th-date-inline" style="font-weight:500;color:var(--ink);font-size:13px;margin-left:6px">'+esc(s.date)+'</span>':'')+'</span><span class="th-prev">'+esc(prev)+'</span></span>'
       +'<svg class="th-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>'
       +'</button>'
       +'<div class="thread-body" data-tbody="'+idx+'" hidden></div>'
@@ -2895,7 +3191,12 @@ function renderThreadSegs(m){
   for(var j=0;j<pavs.length;j++){
     pavs[j].addEventListener('click', function(e){
       e.stopPropagation();
-      openProfile(m,'reader');
+      var seg=segs[parseInt(this.getAttribute('data-tprofile'),10)];
+      if(seg && (seg.fromName||seg.fromEmail)){
+        openProfile({box:'inbox', sender:seg.fromName||'', email:seg.fromEmail||'', color:seg.fromEmail?colorFor(seg.fromEmail):m.color},'reader');
+      } else {
+        openProfile(m,'reader');
+      }
     });
   }
   resolveAvatars();
@@ -3067,7 +3368,7 @@ function loadMessageBody(m){
       function tokenFree(segs, links){
         return segs.map(function(sg){
           var t=String(sg.text||'').replace(/\u0001IMG\d+\u0001/g,'').replace(/\u0001H\d\u0001/g,'');
-          return {date:sg.date, text:linkTokenText(t, links||[])};
+          return {date:sg.date, fromName:sg.fromName||'', fromEmail:sg.fromEmail||'', text:linkTokenText(t, links||[])};
         });
       }
       if(!m.body.length && hq.main && stripHtml(hq.main).trim()){
@@ -3096,13 +3397,24 @@ function loadMessageBody(m){
             .concat(extra.map(function(im){ return {img:im}; }));
         }
       }
-      m.prevSegs=(d.prev||[]).map(function(s){ return {date:s.date||'', paras:splitParas(s.text||'')}; });
+      m.prevSegs=(d.prev||[]).map(function(s){ return {date:s.date||'', fromName:s.fromName||'', fromEmail:s.fromEmail||'', paras:splitParas(s.text||'')}; });
       var qSeen={};
       m.prevSegs.forEach(function(sg){ qSeen[sg.paras.join('\n').replace(/\s+/g,' ').trim().toLowerCase()]=1; });
       function addQuoteSegs(segs){
         segs.forEach(function(sg){
-          var key=(sg.text||'').replace(/\s+/g,' ').trim().toLowerCase();
-          if(key && !qSeen[key]){ m.prevSegs.push({date:sg.date||'', paras:splitParas(sg.text)}); qSeen[key]=1; }
+          /* A candidate can still carry its attribution at its head
+             (the HTML-side reading glues it onto the first line when
+             the walker merges them). Consume it there too: it is the
+             boundary, never content, and leaving it in place also
+             defeated the duplicate check against the server's own
+             segments, which is how one quoted message showed twice. */
+          var lead=leadAttribution(sg.text||'');
+          var text=lead.text;
+          var key=text.replace(/\s+/g,' ').trim().toLowerCase();
+          if(key && !qSeen[key]){
+            m.prevSegs.push({date:sg.date||(lead.id?lead.id.date:'')||'', fromName:sg.fromName||(lead.id?lead.id.name:'')||'', fromEmail:sg.fromEmail||(lead.id?lead.id.email:'')||'', paras:splitParas(text)});
+            qSeen[key]=1;
+          }
         });
       }
       addQuoteSegs(qSplit.prev);
@@ -3118,11 +3430,10 @@ function loadMessageBody(m){
           /* The HTML-side reading can carry the chain's attribution
              line at its head. It introduces the segment, the way it
              does in the text split, where it is consumed as the
-             boundary and never shown as content. */
-          var qm=qTxt.main.replace(/^\s+/,'');
-          var qmFirst=qm.split('\n',1)[0];
-          if(/^On .{1,220} wrote:\s*$/.test(qmFirst.trim())) qm=qm.slice(qmFirst.length).replace(/^\s+/,'');
-          if(qm.trim()) qSegs.push({date:'', text:qm});
+             boundary and never shown as content; the identity and
+             date it names become the segment's own. */
+          var lead=leadAttribution(qTxt.main);
+          if(lead.text.trim()) qSegs.push({date:lead.id?lead.id.date:'', fromName:lead.id?lead.id.name:'', fromEmail:lead.id?lead.id.email:'', text:lead.text});
         }
         qSegs=qSegs.concat(qTxt.prev);
         /* The same history can also arrive as both the server's own
@@ -3469,47 +3780,60 @@ document.getElementById('acct-add-toggle').addEventListener('click', function(){
   f.hidden=!f.hidden;
   if(!f.hidden) document.getElementById('add-email').focus();
 });
-document.getElementById('acct-create-toggle').addEventListener('click', function(){
-  var f=document.getElementById('create-form');
-  f.hidden=!f.hidden;
-  if(!f.hidden) document.getElementById('create-local').focus();
+document.getElementById('acct-admin').addEventListener('click', function(){
+  closeAcctDrop(); show('admin'); loadAdminPage();
 });
-document.getElementById('acct-pw-toggle').addEventListener('click', function(){
-  var f=document.getElementById('pw-form');
-  f.hidden=!f.hidden;
-  if(!f.hidden) loadPwList();
-});
-document.getElementById('pw-set-btn').addEventListener('click', function(){
-  var err=document.getElementById('pw-err');
-  if(!PW_TARGET){ err.textContent='Pick a mailbox first.'; return; }
-  var pass=document.getElementById('pw-new').value;
-  if(!pass){ err.textContent='Enter a new password.'; document.getElementById('pw-new').focus(); return; }
+document.getElementById('adm-set-btn').addEventListener('click', function(){
+  var err=document.getElementById('adm-err');
+  if(!ADM_TARGET){ err.textContent='Pick an account first.'; return; }
+  var pass=document.getElementById('adm-new').value;
+  if(!pass){ err.textContent='Enter a new password.'; document.getElementById('adm-new').focus(); return; }
   err.textContent='';
   var btn=this; btn.disabled=true;
-  var target=PW_TARGET;
+  var target=ADM_TARGET;
   oiSetUserPassword(target.id, pass).then(function(){
     btn.disabled=false;
-    document.getElementById('pw-new').value='';
-    document.getElementById('pw-form').hidden=true;
-    var actorId=currentAccountId;
-    var keys=Object.keys(SESSIONS).filter(function(key){
-      return isOiAccount(key) && acctEmailOf(key).toLowerCase()===String(target.email||'').toLowerCase();
-    });
-    keys.forEach(function(key){ removeAccount(key); });
-    /* removeAccount signs a dropped OpenInbox account out first and
-       removes it when that lands, with its own toast; wait until the
-       copies are actually gone so the success toast below is the one
-       that stays on screen. */
-    var tries=0;
-    (function settle(){
-      var left=keys.some(function(key){ return !!SESSIONS[key]; });
-      if(left && ++tries<30) return setTimeout(settle, 100);
-      if(!SESSIONS[actorId]) closeAcctDrop();
+    document.getElementById('adm-new').value='';
+    document.getElementById('adm-edit').hidden=true;
+    ADM_TARGET=null;
+    dropLocalCopies(target.email, function(){
       updateCreateVisibility();
       toast('Password set for '+target.email);
-    })();
+    });
   }).catch(function(er){
     btn.disabled=false;
+    err.textContent=cleanErr(er);
+  });
+});
+document.getElementById('adm-del-btn').addEventListener('click', function(){
+  if(!ADM_TARGET) return;
+  document.getElementById('adm-err').textContent='';
+  document.getElementById('adm-confirm-text').textContent='Delete '+(ADM_TARGET.email||'')+' and all its mail for good? This cannot be undone.';
+  this.hidden=true;
+  document.getElementById('adm-confirm').hidden=false;
+});
+document.getElementById('adm-del-cancel-btn').addEventListener('click', function(){
+  document.getElementById('adm-confirm').hidden=true;
+  document.getElementById('adm-del-btn').hidden=false;
+});
+document.getElementById('adm-del-confirm-btn').addEventListener('click', function(){
+  var err=document.getElementById('adm-err');
+  if(!ADM_TARGET){ err.textContent='Pick an account first.'; return; }
+  err.textContent='';
+  var btn=this; btn.disabled=true;
+  var target=ADM_TARGET;
+  oiDeleteUser(target.id).then(function(){
+    btn.disabled=false;
+    ADM_TARGET=null;
+    document.getElementById('adm-edit').hidden=true;
+    dropLocalCopies(target.email, function(){
+      loadAdminPage();
+      toast('Account deleted: '+target.email);
+    });
+  }).catch(function(er){
+    btn.disabled=false;
+    document.getElementById('adm-confirm').hidden=true;
+    document.getElementById('adm-del-btn').hidden=false;
     err.textContent=cleanErr(er);
   });
 });
@@ -3555,7 +3879,7 @@ document.getElementById('create-mailbox-btn').addEventListener('click', function
     document.getElementById('create-name').value='';
     document.getElementById('create-local').value='';
     document.getElementById('create-pass').value='';
-    document.getElementById('create-form').hidden=true;
+    loadAdminPage();
     toast('Mailbox created: '+address);
   }).catch(function(er){
     btn.disabled=false;
@@ -3819,13 +4143,6 @@ document.getElementById('send-btn').addEventListener('click', function(){
   var v=composeValues();
   if(!v.to){ toast('Add a recipient first'); document.getElementById('c-to').focus(); return; }
   if(v.to.indexOf('@')===-1){ toast('That email address looks incomplete'); document.getElementById('c-to').focus(); return; }
-  /* OpenInbox accounts cannot carry photos or files at all (that mail
-     system stores no attachment contents), so sending would drop them
-     without a word. Say so and do not send. */
-  if(isOiAccount(currentAccountId) && (composeAttachments.length || v.hasPhoto)){
-    toast('This account cannot send photos or files, so the message was not sent. Remove them to send the text only.');
-    return;
-  }
   var payload=buildSendPayload();
   if(!payload.to.length){ toast('Add a recipient first'); return; }
   var btn=this; btn.disabled=true;
