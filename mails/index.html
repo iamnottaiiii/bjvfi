@@ -2968,7 +2968,16 @@ function openMessage(id, resolved){
       if(quoteHtml && !qSplit.prev.length){
         var qTxt=splitPlainQuote(stripHtml(quoteHtml));
         var qSegs=[];
-        if(qTxt.main && qTxt.main.trim()) qSegs.push({date:'', text:qTxt.main});
+        if(qTxt.main && qTxt.main.trim()){
+          /* The HTML-side reading can carry the chain's attribution
+             line at its head. It introduces the segment, the way it
+             does in the text split, where it is consumed as the
+             boundary and never shown as content. */
+          var qm=qTxt.main.replace(/^\s+/,'');
+          var qmFirst=qm.split('\n',1)[0];
+          if(/^On .{1,220} wrote:\s*$/.test(qmFirst.trim())) qm=qm.slice(qmFirst.length).replace(/^\s+/,'');
+          if(qm.trim()) qSegs.push({date:'', text:qm});
+        }
         qSegs=qSegs.concat(qTxt.prev);
         /* The same history can also arrive as both the server's own
            segments and this one combined reading of it (the HTML
