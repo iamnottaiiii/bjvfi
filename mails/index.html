@@ -543,6 +543,7 @@ html[data-theme="dark"] .toast,html[data-theme="dark"] .undo-toast{background:rg
           <div class="create-domains" id="create-domains">
             <button type="button" data-domain="mails.bjvfi.com" class="picked">@mails.bjvfi.com</button>
             <button type="button" data-domain="mail.bjvfi.com">@mail.bjvfi.com</button>
+            <button type="button" data-domain="bjvfi.com">@bjvfi.com</button>
           </div>
           <div class="create-addr"><input type="text" id="create-local" placeholder="Address name" autocomplete="off"><span class="create-suffix" id="create-suffix">@mails.bjvfi.com</span></div>
           <input type="password" id="create-pass" placeholder="Password" autocomplete="new-password">
@@ -792,7 +793,7 @@ function acctEmailForToken(token){
 function api(action,body,token){
   body=body||{};
   var acctEmail = token!==undefined ? acctEmailForToken(token) : currentAccountId;
-  if(acctEmail && isOiEmail(acctEmail) && OI_ACTIONS[action]) return OI_ACTIONS[action](acctEmail, body);
+  if(acctEmail && isOiAccount(acctEmail) && OI_ACTIONS[action]) return OI_ACTIONS[action](acctEmail, body);
   /* The Worker calls the spam folder "junk" on both its paths (the IMAP
      Junk folder, and Gmail's SPAM label). The app calls it "spam"
      everywhere, so translate at this one boundary, both ways. */
@@ -806,11 +807,32 @@ function api(action,body,token){
       if(d && d.counts && d.counts.junk && d.counts.spam===undefined) d.counts.spam=d.counts.junk;
       if(d&&d.error){var e=new Error(d.error); e.needAppPassword=d.needAppPassword; e.appPassword=d.appPassword; throw e;} return d;});
 }
-function apiLogin(email,pass){
-  if(isOiEmail(email)) return oiLogin(email,pass);
+function imapLogin(email,pass){
   return fetch(API+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,password:pass})})
     .then(function(r){return r.json();})
     .then(function(d){if(d&&d.error){var e=new Error(d.error); e.needAppPassword=d.needAppPassword; e.appPassword=d.appPassword; throw e;} return d;});
+}
+function apiLogin(email,pass){
+  email=String(email||'').trim();
+  /* An address that already has a stored session keeps that session's
+     path: the stored account type decides, not the domain. That is what
+     lets the old IMAP contact@bjvfi.com entry (Business Identity, old
+     mail history) and the new OpenInbox contact@bjvfi.com entry live
+     side by side under the same address. */
+  var key = SESSIONS[email] ? email : (SESSIONS[email+'#oi'] ? email+'#oi' : (SESSIONS[email+'#imap'] ? email+'#imap' : ''));
+  if(key) return acctType(key)==='oi' ? oiLogin(email,pass) : imapLogin(email,pass);
+  if(isOiEmail(email)) return oiLogin(email,pass);
+  if(isRootDomainEmail(email)){
+    /* A fresh @bjvfi.com sign-in belongs to OpenInbox now. If OpenInbox
+       does not know the address or the password, try the IMAP path once
+       (a mailbox that still lives at Business Identity) and surface the
+       OpenInbox error if both refuse. */
+    return oiLogin(email,pass).catch(function(e){
+      if(e && e.oiCode==='invalid_login') return imapLogin(email,pass).catch(function(){ throw e; });
+      throw e;
+    });
+  }
+  return imapLogin(email,pass);
 }
 /* Error text shown to the person: raw network and runtime strings
    ("Stream was cancelled.", "Load failed", IMAP protocol lines) never
@@ -855,6 +877,33 @@ function cleanErr(e){
 var OI_BOX={};
 var OI_USER='';
 function isOiEmail(email){ return /@mails?\.bjvfi\.com$/i.test(String(email||'').trim()); }
+function isRootDomainEmail(email){ return /@bjvfi\.com$/i.test(String(email||'').trim()); }
+/* The stored type of an account ('oi', 'imap' or 'google'). Sessions
+   saved by older builds carry no type field, so fall back to what they
+   do carry: the provider name, then the domain. */
+function acctType(id){
+  var s=SESSIONS[id];
+  if(s && s.type) return s.type;
+  if(s && s.provider==='Google') return 'google';
+  if(s && s.provider==='OpenInbox') return 'oi';
+  if(isOiEmail(id)) return 'oi';
+  return 'imap';
+}
+function isOiAccount(id){ return !!id && acctType(id)==='oi'; }
+/* The storage key for a sign-in. Normally the address itself; when the
+   address already holds a session of a different type (the transition
+   case: an IMAP contact@bjvfi.com and an OpenInbox contact@bjvfi.com),
+   the new session gets a suffixed key so both entries coexist. */
+function acctKeyFor(email, type){
+  var suf=email+'#'+type;
+  if(SESSIONS[suf]) return suf;
+  if(SESSIONS[email] && acctType(email)!==type) return suf;
+  return email;
+}
+function acctEmailOf(id){
+  var s=SESSIONS[id];
+  return (s && s.email) || String(id||'').replace(/#(oi|imap|google)$/,'');
+}
 function oiToken(email){
   var s=SESSIONS[email];
   var t=s&&s.token;
@@ -959,15 +1008,17 @@ function oiProvision(localPart, displayName, password, domain){
 function updateCreateVisibility(){
   var btn=document.getElementById('acct-create-toggle');
   if(!btn) return;
-  var showIt = isOiEmail(currentAccountId) && oiRole(currentAccountId)==='owner';
+  var showIt = isOiAccount(currentAccountId) && oiRole(currentAccountId)==='owner';
   btn.hidden=!showIt;
   if(!showIt){ var f=document.getElementById('create-form'); if(f) f.hidden=true; }
 }
 function oiBoxId(email){
   if(OI_BOX[email]) return Promise.resolve(OI_BOX[email]);
+  var em=acctEmailOf(email);
+  if(OI_BOX[em]){ OI_BOX[email]=OI_BOX[em]; return Promise.resolve(OI_BOX[em]); }
   return oiFetch(email,'/mailboxes').then(function(boxes){
     var mine=null;
-    (boxes||[]).forEach(function(b){ if(String(b.address||'').toLowerCase()===String(email).toLowerCase()) mine=b; });
+    (boxes||[]).forEach(function(b){ if(String(b.address||'').toLowerCase()===em.toLowerCase()) mine=b; });
     if(!mine) throw new Error('No mailbox found for that account.');
     OI_BOX[email]=mine.id;
     return mine.id;
@@ -1117,12 +1168,13 @@ function displayName(email){
   return p.charAt(0).toUpperCase()+p.slice(1);
 }
 function buildAccounts(){
-  ACCOUNTS = Object.keys(SESSIONS).map(function(email){
-    var s=SESSIONS[email]||{};
+  ACCOUNTS = Object.keys(SESSIONS).map(function(key){
+    var s=SESSIONS[key]||{};
+    var email=s.email||key.replace(/#(oi|imap|google)$/,'');
     var dom=(email.split('@')[1]||'').toLowerCase();
     var gold = dom==='bjvfi.com';
     var color = gold ? '#20242a' : (dom==='gmail.com'||dom==='googlemail.com') ? '#1e88e5' : colorFor(email);
-    return {id:email, name:s.name||displayName(email), email:email, color:color, gold:gold, provider:s.provider||''};
+    return {id:key, name:s.name||displayName(email), email:email, color:color, gold:gold, provider:s.provider||''};
   });
 }
 function acct(){ for(var i=0;i<ACCOUNTS.length;i++) if(ACCOUNTS[i].id===currentAccountId) return ACCOUNTS[i]; return ACCOUNTS[0]; }
@@ -1508,7 +1560,7 @@ function switchAccount(id){
   document.getElementById('search').value='';
   closeAcctDrop(); renderAccounts(); show('list'); render();
   loadBox('inbox'); loadCounts().catch(function(){});
-  toast('Switched to '+id);
+  toast('Switched to '+acctEmailOf(id));
 }
 function removeAccount(id){
   if(!SESSIONS[id]) return;
@@ -1532,14 +1584,17 @@ function removeAccount(id){
   } else {
     renderAccounts();
   }
-  toast('Removed '+id);
+  toast('Removed '+acctEmailOf(id));
 }
 function startSession(res, name){
-  SESSIONS[res.email]={token:res.token, provider:res.provider||'', name:name||(SESSIONS[res.email]&&SESSIONS[res.email].name)||undefined, role:res.role||(SESSIONS[res.email]&&SESSIONS[res.email].role)||undefined};
+  var type = res.provider==='Google' ? 'google' : (res.provider==='OpenInbox' ? 'oi' : 'imap');
+  var key = acctKeyFor(res.email, type);
+  var prev = SESSIONS[key]||{};
+  SESSIONS[key]={token:res.token, provider:res.provider||'', type:type, email:res.email, name:name||prev.name||undefined, role:res.role||prev.role||undefined};
   saveSessions();
   buildAccounts();
-  currentAccountId=res.email;
-  try{localStorage.setItem('bjvfi_mail_last',res.email);}catch(e){}
+  currentAccountId=key;
+  try{localStorage.setItem('bjvfi_mail_last',key);}catch(e){}
   currentBox='inbox'; currentMsg=null; MESSAGES=[]; LOADED={}; COUNTS={};
   renderAccounts(); show('list'); render();
   loadBox('inbox'); loadCounts().catch(function(){});
@@ -1549,10 +1604,10 @@ function openAcctDrop(){
   document.getElementById('acct-drop').hidden=false;
   document.getElementById('acct-backdrop').hidden=false;
   fetchOtherCounts();
-  if(isOiEmail(currentAccountId) && !oiRole(currentAccountId)){
+  if(isOiAccount(currentAccountId) && !oiRole(currentAccountId)){
     oiFetch(currentAccountId,'/auth/session').then(function(d){
       var u=d&&d.user;
-      if(u && String(u.email||'').toLowerCase()===String(currentAccountId).toLowerCase() && u.role && SESSIONS[currentAccountId]){
+      if(u && String(u.email||'').toLowerCase()===acctEmailOf(currentAccountId).toLowerCase() && u.role && SESSIONS[currentAccountId]){
         SESSIONS[currentAccountId].role=u.role; saveSessions(); updateCreateVisibility();
       }
     }).catch(function(){});
@@ -2767,8 +2822,8 @@ function createLocalPart(v){
   if(at>-1) v=v.slice(0,at);
   /* A full address typed in letter by letter loses its @ to the live
      cleanup above and leaves the domain stuck to the name; strip a
-     trailing copy of either domain too, so the name alone always wins. */
-  v=v.replace(/mails?\.bjvfi\.com$/,'');
+     trailing copy of any of the domains too, so the name alone wins. */
+  v=v.replace(/((mails|mail)\.)?bjvfi\.com$/,'');
   return v.trim();
 }
 document.getElementById('create-local').addEventListener('input', function(){
@@ -3044,7 +3099,7 @@ document.getElementById('set-appearance').addEventListener('click', function(){
 function pwKind(){
   var email=currentAccountId;
   if(!email || !SESSIONS[email]) return '';
-  if(isOiEmail(email)) return 'oi';
+  if(isOiAccount(email)) return 'oi';
   if(SESSIONS[email].provider==='Google') return 'google';
   return 'imap';
 }
@@ -3124,7 +3179,8 @@ for(var t=0;t<toggles.length;t++){
 }
 document.getElementById('signout-btn').addEventListener('click', function(){
   var gone=currentAccountId;
-  if(gone && isOiEmail(gone)){ delete OI_BOX[gone]; oiFetch(gone,'/auth/logout',{method:'POST',body:{}}).catch(function(){}); }
+  var goneEmail=acctEmailOf(gone);
+  if(gone && isOiAccount(gone)){ delete OI_BOX[gone]; oiFetch(gone,'/auth/logout',{method:'POST',body:{}}).catch(function(){}); }
   if(gone){ delete SESSIONS[gone]; saveSessions(); }
   buildAccounts();
   currentMsg=null; MESSAGES=[]; LOADED={}; COUNTS={};
@@ -3136,7 +3192,7 @@ document.getElementById('signout-btn').addEventListener('click', function(){
     for(var i=0;i<btns.length;i++) btns[i].classList.toggle('selected', btns[i].getAttribute('data-box')==='inbox');
     renderAccounts(); show('list'); render();
     loadBox('inbox'); loadCounts().catch(function(){});
-    toast('Signed out of '+gone);
+    toast('Signed out of '+goneEmail);
   } else {
     currentAccountId='';
     show('signin');
@@ -3350,16 +3406,16 @@ buildAccounts();
     return arr;
   }
   function hasOiAccount(){
-    return Object.keys(SESSIONS || {}).some(function(id){ return isOiEmail(id); });
+    return Object.keys(SESSIONS || {}).some(function(id){ return isOiAccount(id); });
   }
   function oiPushEmail(){
     /* Push subscriptions attach to one OpenInbox account: the current
        one when it is an OpenInbox account, else the first stored one.
        (OpenInbox keys a subscription by its endpoint, so one device
        endpoint follows the account it subscribed under most recently.) */
-    if(currentAccountId && isOiEmail(currentAccountId) && oiToken(currentAccountId)) return currentAccountId;
+    if(currentAccountId && isOiAccount(currentAccountId) && oiToken(currentAccountId)) return currentAccountId;
     var ids=Object.keys(SESSIONS||{});
-    for(var i=0;i<ids.length;i++){ if(isOiEmail(ids[i]) && oiToken(ids[i])) return ids[i]; }
+    for(var i=0;i<ids.length;i++){ if(isOiAccount(ids[i]) && oiToken(ids[i])) return ids[i]; }
     return '';
   }
   var pushBusy = false;
@@ -3429,7 +3485,7 @@ buildAccounts();
   function isImapAcct(id){
     var s = SESSIONS[id];
     if(!s || !s.token) return false;
-    if(isOiEmail(id)) return false;
+    if(isOiAccount(id)) return false;
     if(s.provider === 'Google') return false;
     return true;
   }
@@ -3633,8 +3689,8 @@ buildAccounts();
   var _startSession = startSession;
   startSession = function(res, name){
     var r = _startSession(res, name);
-    if(res && isOiEmail(res.email)) setTimeout(pushSync, 800);
-    if(res && res.email && !isOiEmail(res.email)) setTimeout(watchSync, 900);
+    if(res && res.provider === 'OpenInbox') setTimeout(pushSync, 800);
+    if(res && res.email && res.provider !== 'OpenInbox') setTimeout(watchSync, 900);
     setTimeout(poll, 1500);
     return r;
   };
@@ -3654,7 +3710,7 @@ buildAccounts();
   var BLOCKED = {};
   try{ BLOCKED = JSON.parse(localStorage.getItem('bjvfi_mail_blocked') || '{}') || {}; }catch(e){ BLOCKED = {}; }
   var NB_SNAP = {};
-  function isImapAccount(id){ return !!id && !isOiEmail(id) && !(SESSIONS[id] && SESSIONS[id].provider === 'Google'); }
+  function isImapAccount(id){ return !!id && acctType(id) === 'imap'; }
   function blockedSave(){ try{ localStorage.setItem('bjvfi_mail_blocked', JSON.stringify(BLOCKED)); }catch(e){} }
   function blockedAdd(id, sender){ if(!BLOCKED[id]) BLOCKED[id] = []; if(BLOCKED[id].indexOf(sender) < 0){ BLOCKED[id].push(sender); blockedSave(); } }
   function blockedRemove(id, sender){ if(BLOCKED[id]){ BLOCKED[id] = BLOCKED[id].filter(function(x){ return x !== sender; }); blockedSave(); } }
@@ -3779,7 +3835,7 @@ buildAccounts();
       delete NB_SNAP[id];
       fixLastPointer();
     };
-    if(isOiEmail(id) && oiToken(id)){
+    if(isOiAccount(id) && oiToken(id)){
       /* The account's own sealed session is logged out on the server;
          no other account's session is touched. */
       oiFetch(id,'/auth/logout', { method: 'POST', body: {} }).catch(function(){}).then(finish, finish);
