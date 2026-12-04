@@ -98,6 +98,8 @@
   .add-form .go{width:100%;height:48px;border-radius:999px;background:var(--gold);font-weight:700;font-size:15px}
   .add-err{color:#c5221f;font-size:13.5px;margin:0 0 8px}
   .add-err:empty{display:none}
+  .add-msg{color:var(--ink);font-size:14px;line-height:1.45;margin:10px 2px 0}
+  .add-msg:empty{display:none}
   .google-chooser{padding:4px 6px 8px}
   .google-chooser[hidden]{display:none}
   .google-chooser p{font-size:13.5px;color:var(--ink2);margin:4px 6px 8px}
@@ -472,8 +474,8 @@
 .add-form .create-addr .create-suffix{flex:0 0 auto;color:var(--ink2);font-size:15px;line-height:1;white-space:nowrap;padding-left:2px}
 /* Create a mailbox, domain choice: two glass pills, the picked one in
    gold. The suffix on the address field follows the pick. */
-.create-domains{display:flex;gap:8px;margin-bottom:8px}
-.create-domains button{flex:1;height:40px;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;color:var(--ink);font-size:14px;cursor:pointer}
+.create-domains{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.create-domains button{flex:1 1 140px;height:40px;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;color:var(--ink);font-size:14px;cursor:pointer}
 .create-domains button.picked{background:var(--gold);color:#1a1d21;font-weight:700}
 /* Admin page: the account rows in the owner's account list (the same
    rows the old Mailbox passwords sheet used). Address first and
@@ -949,6 +951,15 @@ html[data-theme="dark"] #view-reader .sub-top{background:#000}
     <div class="set-card" id="adm-setup">
       <div class="set-row">Loading</div>
     </div>
+    <p class="set-label">Add a subdomain</p>
+    <div class="set-card">
+      <div class="add-form adm-form">
+        <p class="add-err" id="sub-err"></p>
+        <div class="create-addr"><input type="text" id="sub-label" placeholder="Name" autocomplete="off"><span class="create-suffix">.bjvfi.com</span></div>
+        <button class="go" id="sub-add-btn" type="button">Add subdomain</button>
+        <p class="add-msg" id="sub-msg"></p>
+      </div>
+    </div>
     <p class="set-label">Create a mailbox</p>
     <div class="set-card">
       <div class="add-form adm-form" id="create-form">
@@ -1018,13 +1029,22 @@ var API='https://bjvfi-mail.iamnottaiii.workers.dev';
 var SESSIONS={};
 try{SESSIONS=JSON.parse(localStorage.getItem('bjvfi_mail_sessions')||'{}')||{};}catch(e){SESSIONS={};}
 function saveSessions(){try{localStorage.setItem('bjvfi_mail_sessions',JSON.stringify(SESSIONS));}catch(e){}}
-/* Merge cleanup (2026-12-03): an address can hold two sessions from the
-   migration, an IMAP one and an own-system one (the two contact@bjvfi.com
-   entries). The own-system mailbox now holds the full history, so when
-   both exist for one address the IMAP session is the stale twin: drop it
-   and the address appears once. Google sessions are never touched, and
-   nothing is dropped unless an own-system session exists alongside. */
-function dropStaleImapTwins(){
+/* contact@bjvfi.com cleanup (2026-12-03, his order): the merge was
+   cancelled and he ordered the OLD entry deleted instead. The app can
+   hold two contact@bjvfi.com sessions from the root migration: the
+   stale Business Identity IMAP one and the current own-system
+   (OpenInbox) one. When BOTH are on the device, drop the IMAP one:
+   its session entry here, its cached attachment previews (purged
+   where THSTORE loads below), and a best-effort watch_unregister
+   with its token. The Business Identity server mailbox itself is
+   NOT touched; this removes only the app entry on this device.
+   Scoped to contact@bjvfi.com only, the one real root mailbox:
+   every other account, IMAP accounts included, is left exactly as
+   it is, and nothing is dropped unless the own-system session
+   exists alongside the IMAP one. */
+var STALE_CONTACT_IMAP_KEY='';
+function dropStaleContactImap(){
+  var addr='contact@bjvfi.com';
   function typ(k){
     if(/#oi$/.test(k)) return 'oi';
     if(/#imap$/.test(k)) return 'imap';
@@ -1035,22 +1055,29 @@ function dropStaleImapTwins(){
     if(s.provider==='Google') return 'google';
     return 'imap';
   }
-  var groups={};
+  var oiKey='', imapKey='';
   Object.keys(SESSIONS).forEach(function(k){
-    var em=String(k).replace(/#(oi|imap|google)$/,'');
-    (groups[em]=groups[em]||[]).push(k);
+    if(String(k).replace(/#(oi|imap|google)$/,'')!==addr) return;
+    var t=typ(k);
+    if(t==='oi') oiKey=k;
+    else if(t==='imap') imapKey=k;
   });
-  var changed=false;
-  Object.keys(groups).forEach(function(em){
-    var ks=groups[em];
-    if(ks.length<2) return;
-    var hasOi=ks.some(function(k){ return typ(k)==='oi'; });
-    if(!hasOi) return;
-    ks.forEach(function(k){ if(typ(k)==='imap'){ delete SESSIONS[k]; changed=true; } });
-  });
-  if(changed) saveSessions();
+  if(!oiKey||!imapKey) return;
+  var tok=(SESSIONS[imapKey]||{}).token||'';
+  delete SESSIONS[imapKey];
+  saveSessions();
+  STALE_CONTACT_IMAP_KEY=imapKey;
+  try{
+    var last=localStorage.getItem('bjvfi_mail_last')||'';
+    if(last===imapKey) localStorage.setItem('bjvfi_mail_last',oiKey);
+  }catch(e){}
+  if(tok){
+    try{
+      fetch(API+'/watch_unregister',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok})}).catch(function(){});
+    }catch(e){}
+  }
 }
-dropStaleImapTwins();
+dropStaleContactImap();
 function curToken(){var s=SESSIONS[currentAccountId]; return s?s.token:'';}
 function acctEmailForToken(token){
   var emails=Object.keys(SESSIONS);
@@ -1173,7 +1200,42 @@ function cleanErr(e){
    treated as expired, so each OpenInbox account signs in once more. */
 var OI_BOX={};
 var OI_USER='';
-function isOiEmail(email){ return /@mails?\.bjvfi\.com$/i.test(String(email||'').trim()); }
+/* The own-system domain list is dynamic: OpenInbox publishes just
+   its mail domain names at /api/public/domains (domain names are
+   public DNS information), so a subdomain the owner adds in Admin
+   starts counting as an own-system address with no app release. The
+   list is cached on the device; until a fresh copy lands, the
+   domains the system started with are the fallback. The root
+   bjvfi.com keeps its own test (isRootDomainEmail): it is on the
+   system too, but a fresh sign-in there still earns the one IMAP
+   fallback for mailboxes that never moved, so it is not folded
+   into isOiEmail. */
+var OI_FALLBACK_DOMAINS=['mails.bjvfi.com','mail.bjvfi.com','bjvfi.com'];
+var OI_DOMAINS=(function(){
+  try{
+    var c=JSON.parse(localStorage.getItem('bjvfi_mail_oi_domains')||'null');
+    if(c && c.length) return c.map(function(d){ return String(d).toLowerCase(); });
+  }catch(e){}
+  return OI_FALLBACK_DOMAINS.slice();
+})();
+function oiDomainOf(email){
+  var s=String(email||'').trim().toLowerCase();
+  var at=s.lastIndexOf('@');
+  return at>-1 ? s.slice(at+1) : '';
+}
+function isOiDomainName(d){ return OI_DOMAINS.indexOf(String(d||'').toLowerCase())>-1; }
+function refreshOiDomains(){
+  return fetch('https://bjvfi.com/api/public/domains').then(function(r){ return r.json(); }).then(function(d){
+    if(d && d.domains && d.domains.length){
+      OI_DOMAINS=d.domains.map(function(x){ return String(x).toLowerCase(); });
+      try{ localStorage.setItem('bjvfi_mail_oi_domains', JSON.stringify(OI_DOMAINS)); }catch(e){}
+    }
+  }).catch(function(){});
+}
+function isOiEmail(email){
+  var d=oiDomainOf(email);
+  return !!d && d!=='bjvfi.com' && isOiDomainName(d);
+}
 function isRootDomainEmail(email){ return /@bjvfi\.com$/i.test(String(email||'').trim()); }
 /* The stored type of an account ('oi', 'imap' or 'google'). Sessions
    saved by older builds carry no type field, so fall back to what they
@@ -1828,6 +1890,15 @@ function saveAvStore(){try{localStorage.setItem('bjvfi_mail_avatars',JSON.string
 var THSTORE={};
 try{var ths=localStorage.getItem('bjvfi_mail_thumbs'); if(ths) THSTORE=JSON.parse(ths)||{};}catch(e){}
 function saveThStore(){try{localStorage.setItem('bjvfi_mail_thumbs',JSON.stringify(THSTORE));}catch(e){}}
+/* Finish the contact@ cleanup above: the removed IMAP entry's cached
+   previews go too (thumbs are keyed acctId|box|uid). The avatar store
+   is keyed by sender address, not by account, so it holds nothing
+   belonging to the removed entry. */
+if(STALE_CONTACT_IMAP_KEY){
+  var _spk=STALE_CONTACT_IMAP_KEY+'|', _spc=false;
+  Object.keys(THSTORE).forEach(function(k){ if(k.indexOf(_spk)===0){ delete THSTORE[k]; _spc=true; } });
+  if(_spc) saveThStore();
+}
 function thumbKey(acctId, box, uid){ return acctId+'|'+box+'|'+uid; }
 function cacheThumb(m){
   if(!m.thumb || m.thumb.length>180000) return;
