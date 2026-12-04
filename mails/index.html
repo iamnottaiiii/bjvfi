@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <script>
-/* Theme and accent are applied before first paint, from the same prefs
-   the Settings rows write, so the app never flashes the wrong skin.
+/* Theme, accent and text size are applied before first paint, from
+   the same prefs the Settings rows write, so the app never flashes
+   the wrong skin.
    'device' follows the system scheme, resolved again live by the
    Settings code whenever the device flips. */
-(function(){try{var p=JSON.parse(localStorage.getItem('bjvfi_mail_prefs')||'{}')||{};var t=p.theme||'light';if(t==='device'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');document.documentElement.setAttribute('data-accent',p.accent||'gold');}catch(e){}})();
+(function(){try{var p=JSON.parse(localStorage.getItem('bjvfi_mail_prefs')||'{}')||{};var t=p.theme||'light';if(t==='device'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');document.documentElement.setAttribute('data-accent',p.accent||'gold');document.documentElement.setAttribute('data-textsize',p.textSize||'normal');}catch(e){}})();
 </script>
 <link rel="icon" href="data:,">
 <title>Bjvfi Mail</title>
@@ -21,6 +22,7 @@
     --glass-strong:rgba(255,255,255,.08);
     --glass-soft:rgba(255,255,255,.08);
     --glass-reader:rgba(30,35,45,.05);
+    --rscale:1;
     --glass-border:rgba(255,255,255,.55);
     --glass-blur:blur(20px) saturate(1.6);
     --ink:#1a1d21;
@@ -198,14 +200,14 @@
   .reader-from{display:flex;gap:12px;align-items:center}
   .reader-from .ava{width:48px;height:48px;font-size:18px;flex:0 0 48px}
   .rf-name{font-weight:700;font-size:16px}
-  .rf-mail{font-size:13.5px;color:var(--ink);word-break:break-all}
+  .rf-mail{display:block;font-size:13.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
   .rf-time{margin-left:auto;font-size:13px;color:var(--ink);text-align:right;flex:0 0 auto}
   .details-btn{margin-top:14px;font-size:14px;font-weight:600;color:#8a6d00;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid rgba(255,255,255,.6);border-radius:999px;padding:8px 14px}
   .details{margin-top:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid rgba(255,255,255,.5);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.7;color:var(--ink);word-break:break-word}
   .details b{color:var(--ink);font-weight:600}
   .reader-main{border-top:1px solid var(--line);margin-top:16px;padding-top:18px}
-  .reader-body{font-size:16px;line-height:1.65;color:var(--ink)}
-  .reader-body p{margin:0 0 14px}
+  .reader-body{font-size:calc(16px * var(--rscale));line-height:calc(1.65 * var(--rscale));color:var(--ink)}
+  .reader-body p{margin:0 0 calc(14px * var(--rscale))}
   .attach-rail{display:flex;flex-direction:row;flex-wrap:wrap;gap:12px;margin-top:18px;border-top:1px solid var(--line);padding-top:16px}
   .attach-rail[hidden]{display:none}
   .prev-box{width:104px;border-radius:14px;overflow:hidden;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid rgba(255,255,255,.6);box-shadow:0 1px 5px rgba(0,0,0,.10);text-align:left;padding:0}
@@ -559,12 +561,12 @@ html[data-theme="light"] .scrim{background:rgba(20,22,26,.16)}
 .thread-head .ava{width:40px;height:40px;font-size:15px;flex:0 0 40px}
 .th-main{flex:1;min-width:0;display:block}
 .th-name{display:block;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.th-prev{display:block;font-size:13.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.th-prev{display:block;font-size:calc(13.5px * var(--rscale));color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .th-date{font-size:12.5px;color:var(--ink);flex:0 0 auto}
 .th-chev{flex:0 0 auto;color:var(--ink2);transition:transform .18s}
 .thread-head.open .th-chev{transform:rotate(180deg)}
-.thread-body{border-top:0;padding:14px 16px;font-size:15px;line-height:1.6;color:var(--ink);overflow-wrap:break-word}
-.thread-body p{margin:0 0 12px}
+.thread-body{border-top:0;padding:14px 16px;font-size:calc(15px * var(--rscale));line-height:calc(1.6 * var(--rscale));color:var(--ink);overflow-wrap:break-word}
+.thread-body p{margin:0 0 calc(12px * var(--rscale))}
 .thread-body a{color:#0b57d0;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
 .th-atts{font-size:13px;color:var(--ink2);border-top:0;padding-top:10px;margin-top:4px;overflow-wrap:break-word}
 #r-body a{color:#0b57d0;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
@@ -584,9 +586,9 @@ html[data-theme="dark"] .thread-body a,html[data-theme="dark"] #r-body a{color:#
 /* Structure kept from the sender's HTML, in our typography:
    headings visibly headings, list items on their own lines. */
 .reader-body .r-head{font-weight:800;line-height:1.35;color:var(--ink)}
-.reader-body .r-head-1{font-size:21px}
-.reader-body .r-head-2{font-size:18.5px}
-.reader-body .r-head-3{font-size:16.5px}
+.reader-body .r-head-1{font-size:calc(21px * var(--rscale))}
+.reader-body .r-head-2{font-size:calc(18.5px * var(--rscale))}
+.reader-body .r-head-3{font-size:calc(16.5px * var(--rscale))}
 .reader-body .r-li{padding-left:19px;text-indent:-15px}
 .profile-card{background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;border-radius:var(--radius);box-shadow:var(--shadow);padding:28px 22px;text-align:center}
 .profile-ava{width:84px;height:84px;font-size:34px;margin:0 auto;border:0;box-shadow:none;outline:none}
@@ -627,6 +629,13 @@ html[data-theme="light"][data-accent="red"]{--tog:#B3261E}
 html[data-theme="dark"][data-accent="red"]{--tog:#FF7A6E}
 html[data-theme="light"][data-accent="pink"]{--tog:#C2185B}
 html[data-theme="dark"][data-accent="pink"]{--tog:#FF8FBB}
+/* Text size (Settings): one scale variable for the reading text
+   only. Normal is 1, exactly the sizes the reader has always had;
+   Compact tightens the body, its leading and its paragraph gaps to
+   about Gmail's reading density; Large opens them up. The list
+   rows keep their own sizes; this is for reading. */
+html[data-textsize="compact"]{--rscale:.94}
+html[data-textsize="large"]{--rscale:1.12}
 /* ---------- Pinned heads (Michae, 2026-12-03, late): the list head
    (account row, mailbox title, search pill, Refresh) used to live
    inside the scrolling list, so it scrolled away and only came back
@@ -922,6 +931,7 @@ html[data-theme="dark"] #view-reader .sub-top{background:#000}
     <div class="set-card">
       <button class="set-row" id="set-appearance">Appearance<span class="val" id="appearance-val">Light</span><span class="chev">›</span></button>
       <button class="set-row" id="set-accent">Accent<span class="val" id="accent-val">Gold</span><span class="chev">›</span></button>
+      <button class="set-row" id="set-textsize">Text size<span class="val" id="textsize-val">Normal</span><span class="chev">›</span></button>
       <button class="set-row" id="set-refresh">Refresh mailbox<span class="chev">›</span></button>
       <button class="set-row" id="signout-btn" style="color:#c5221f;font-weight:600">Sign out</button>
     </div>
@@ -1704,6 +1714,7 @@ function savePrefs(){
   PREFS.notifications=notificationsOn;
   PREFS.theme=['light','dark','device'][appIdx]||'light';
   PREFS.accent=(typeof accentOptions!=='undefined'&&accentOptions&&accentOptions[accentIdx])?accentOptions[accentIdx].id:(PREFS.accent||'gold');
+  PREFS.textSize=(typeof textSizeOptions!=='undefined'&&textSizeOptions&&textSizeOptions[tsIdx])?textSizeOptions[tsIdx].id:(PREFS.textSize||'normal');
   PREFS.stay=stayOptions[stayIdx];
   try{localStorage.setItem('bjvfi_mail_prefs',JSON.stringify(PREFS));}catch(e){}
 }
@@ -4832,6 +4843,23 @@ document.getElementById('set-accent').addEventListener('click', function(){
   savePrefs();
   toast('Accent: '+accentOptions[accentIdx].name);
 });
+var textSizeOptions=[
+  {id:'compact',name:'Compact'},
+  {id:'normal',name:'Normal'},
+  {id:'large',name:'Large'}
+];
+var tsIdx=1;
+for(var ti=0;ti<textSizeOptions.length;ti++){ if(textSizeOptions[ti].id===PREFS.textSize) tsIdx=ti; }
+function applyTextSize(){
+  document.documentElement.setAttribute('data-textsize', textSizeOptions[tsIdx].id);
+  document.getElementById('textsize-val').textContent=textSizeOptions[tsIdx].name;
+}
+document.getElementById('set-textsize').addEventListener('click', function(){
+  tsIdx=(tsIdx+1)%textSizeOptions.length;
+  applyTextSize();
+  savePrefs();
+  toast('Text size: '+textSizeOptions[tsIdx].name);
+});
 if(window.matchMedia){
   var schemeWatch=matchMedia('(prefers-color-scheme: dark)');
   var onSchemeChange=function(){ if(appearanceOptions[appIdx]==='Follow device') applyAppearance(); };
@@ -5011,6 +5039,7 @@ buildAccounts();
   }
   applyAppearance();
   applyAccent();
+  applyTextSize();
   document.getElementById('stay-val').textContent=stayOptions[stayIdx];
   document.getElementById('sig-text').value=signatureText;
   document.getElementById('sig-val').textContent=signatureText?signatureText.split('\n')[0].slice(0,22):'None';
