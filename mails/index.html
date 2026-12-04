@@ -12,7 +12,7 @@
    only the mode flag.
    'device' follows the system scheme, resolved again live by the
    Settings code whenever the device flips. */
-(function(){try{var p=JSON.parse(localStorage.getItem('bjvfi_mail_prefs')||'{}')||{};var t=p.theme||'light';if(t==='device'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');document.documentElement.setAttribute('data-accent',p.accent||'gold');document.documentElement.setAttribute('data-textsize',p.textSize||'normal');if(p.background==='photo'){var bg=localStorage.getItem('bjvfi_mail_bg');if(bg){document.documentElement.setAttribute('data-bg','photo');document.documentElement.style.setProperty('--bg-photo','url("'+bg+'")');}}}catch(e){}})();
+(function(){try{var p=JSON.parse(localStorage.getItem('bjvfi_mail_prefs')||'{}')||{};var t=p.theme||'light';if(t==='device'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');document.documentElement.setAttribute('data-accent',p.accent||'gold');document.documentElement.setAttribute('data-textsize',p.textSize||'normal');if(p.textSize==='custom'){var sc=parseFloat(p.textScale);if(!(sc>=0.8&&sc<=1.3))sc=1;document.documentElement.style.setProperty('--rscale',String(sc));}if(p.background==='photo'){var bg=localStorage.getItem('bjvfi_mail_bg');if(bg){document.documentElement.setAttribute('data-bg','photo');document.documentElement.style.setProperty('--bg-photo','url("'+bg+'")');}}}catch(e){}})();
 </script>
 <link rel="icon" href="data:,">
 <title>Bjvfi Mail</title>
@@ -63,7 +63,7 @@
   .search-pill{flex:1;height:52px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:999px;box-shadow:var(--shadow);display:flex;align-items:center;gap:10px;padding:0 18px;min-width:0}
   .search-pill input{border:0;outline:0;background:transparent;width:100%;font-size:16px;min-width:0}
   .search-pill input::placeholder{color:#7a7f87;font-size:16.5px}
-  .avatar-top{width:48px;height:48px;flex:0 0 48px;border-radius:50%;background:#20242a;color:var(--gold);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:19px;box-shadow:var(--shadow);border:0}
+  .avatar-top{width:48px;height:48px;flex:0 0 48px;border-radius:50%;background:transparent;color:var(--ink);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:19px;border:0}
   .box-title{display:flex;align-items:baseline;gap:10px;padding:2px 6px 12px}
   .box-title h2{font-size:20px;margin:0;letter-spacing:-.02em}
   .box-title span{color:var(--ink2);font-size:14px}
@@ -71,9 +71,9 @@
   .spinning svg{animation:spin .7s linear}
 
   /* account dropdown */
-  .acct-backdrop{position:fixed;inset:0;z-index:35;background:transparent}
+  .acct-backdrop{position:fixed;inset:0;z-index:84;background:transparent}
   .acct-backdrop[hidden]{display:none}
-  .acct-drop{position:absolute;top:74px;right:14px;width:min(336px,calc(100vw - 28px));background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:24px;box-shadow:var(--shadow-lg);z-index:36;padding:10px;max-height:calc(100dvh - 110px);overflow:auto}
+  .acct-drop{position:absolute;top:74px;right:max(14px,calc((100% - 680px)/2 + 14px));width:min(336px,calc(100vw - 28px));background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:24px;box-shadow:var(--shadow-lg);z-index:86;padding:10px;max-height:calc(100dvh - 110px);overflow:auto}
   .acct-drop[hidden]{display:none}
   .acct-head{display:flex;gap:12px;align-items:center;padding:10px 10px 12px;border-bottom:1px solid var(--line)}
   .acct-head .ava{width:48px;height:48px;font-size:18px;flex:0 0 48px}
@@ -138,7 +138,12 @@
   .row.swiping{transition:none!important;cursor:grabbing}
   .row.animating{transition:clip-path .38s cubic-bezier(.34,1.45,.64,1)}
   .ava-wrap{position:relative;flex:0 0 52px;width:52px;height:52px}
-  .ava{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:20px}
+  /* No-photo fallback (Michae, 2026-12-03, late): no circle, no fill,
+     no initials. The bare profile glyph is drawn in the main
+     foreground color and blends with whatever surface it sits on;
+     only a real profile photo gets the round treatment (img.avpic). */
+  .ava{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--ink);background:transparent;font-weight:600;font-size:20px}
+  .avglyph{width:82%;height:82%;display:block;flex:0 0 auto}
   .ava-badge{position:absolute;right:-1px;bottom:-1px;width:20px;height:20px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.14)}
   .row-main{flex:1;min-width:0}
   .row-attach{flex:0 0 54px;width:54px;height:54px;align-self:center;margin-left:1px;position:relative}
@@ -184,10 +189,10 @@
   .scrim{position:fixed;inset:0;background:rgba(20,22,26,.38);opacity:0;pointer-events:none;transition:opacity .22s;z-index:30}
   .scrim[hidden],.drawer[hidden]{display:none}
   .scrim.open{opacity:1;pointer-events:auto}
-  .drawer{position:fixed;top:10px;left:10px;bottom:10px;width:min(300px,84vw);background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:28px;box-shadow:var(--shadow-lg);z-index:31;transform:translateX(-110%);transition:transform .26s cubic-bezier(.32,.72,.28,1);padding:20px 12px;overflow:auto}
+  .drawer{position:fixed;top:10px;left:10px;bottom:10px;width:min(300px,84vw);background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:28px;box-shadow:var(--shadow-lg);z-index:86;transform:translateX(-110%);transition:transform .26s cubic-bezier(.32,.72,.28,1);padding:20px 12px;overflow:auto}
   .drawer.open{transform:none}
   .drawer-acct{display:flex;align-items:center;gap:12px;padding:4px 12px 18px;width:100%;text-align:left}
-  .drawer-acct .ava{width:46px;height:46px;font-size:17px;background:#20242a;color:var(--gold);flex:0 0 46px}
+  .drawer-acct .ava{width:46px;height:46px;font-size:17px;background:transparent;color:var(--ink);flex:0 0 46px}
   .drawer-name{font-weight:700;font-size:16px}
   .drawer-mail{font-size:13.5px;color:var(--ink2)}
   .drawer-item{display:flex;align-items:center;gap:14px;width:100%;padding:13px 12px;border-radius:16px;font-size:15.5px;font-weight:500;text-align:left;min-height:48px}
@@ -308,7 +313,7 @@
   /* ---------- SETTINGS ---------- */
   .set-card{background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:var(--radius);box-shadow:var(--shadow);padding:6px 0;margin-bottom:14px;overflow:hidden}
   .set-profile{display:flex;align-items:center;gap:14px;padding:18px 20px;width:100%;text-align:left}
-  .set-profile .ava{width:56px;height:56px;background:#20242a;color:var(--gold);font-size:20px;flex:0 0 56px}
+  .set-profile .ava{width:56px;height:56px;background:transparent;color:var(--ink);font-size:20px;flex:0 0 56px}
   .set-row{display:flex;align-items:center;gap:13px;width:100%;padding:16px 20px;font-size:16px;text-align:left;min-height:54px}
   .set-row + .set-row{border-top:1px solid var(--line)}
   .set-row .chev{margin-left:auto;color:#b0b5ba}
@@ -337,11 +342,11 @@
   .signin-err{color:#c5221f;font-size:14px;margin:0 0 10px}
   .signin-err:empty{display:none}
 
-  .toast{position:fixed;left:50%;bottom:104px;transform:translate(-50%,16px);background:#20242a;color:#fff;font-size:14.5px;font-weight:600;padding:12px 20px;border-radius:999px;opacity:0;pointer-events:none;transition:all .25s;z-index:70;box-shadow:var(--shadow-lg);max-width:92vw;text-align:center}
+  .toast{position:fixed;left:50%;bottom:104px;transform:translate(-50%,16px);background:#20242a;color:#fff;font-size:14.5px;font-weight:600;padding:12px 20px;border-radius:999px;opacity:0;pointer-events:none;transition:all .25s;z-index:95;box-shadow:var(--shadow-lg);max-width:92vw;text-align:center}
   .toast.show{opacity:1;transform:translate(-50%,0)}
 
   /* undo toast - a deleted mail can be brought right back */
-  .undo-toast{position:fixed;left:50%;bottom:104px;transform:translate(-50%,16px);background:#20242a;color:#fff;font-size:14.5px;font-weight:600;padding:10px 12px 10px 20px;border-radius:999px;opacity:0;pointer-events:none;transition:all .25s;z-index:71;box-shadow:var(--shadow-lg);max-width:92vw;display:flex;align-items:center;gap:14px}
+  .undo-toast{position:fixed;left:50%;bottom:104px;transform:translate(-50%,16px);background:#20242a;color:#fff;font-size:14.5px;font-weight:600;padding:10px 12px 10px 20px;border-radius:999px;opacity:0;pointer-events:none;transition:all .25s;z-index:95;box-shadow:var(--shadow-lg);max-width:92vw;display:flex;align-items:center;gap:14px}
   .undo-toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
   .undo-btn{color:var(--gold);font-weight:700;font-size:14.5px;padding:7px 12px;border-radius:999px;flex:0 0 auto}
   .undo-btn:active{background:rgba(255,255,255,.14)}
@@ -490,7 +495,7 @@ html[data-theme="light"] .sel-bar{background:rgba(255,255,255,.92)}
    color, from ever giving the input a box of its own), and the
    suffix sits inside the same field on the same baseline. */
 .add-form .create-addr{display:flex;align-items:center;width:100%;height:48px;box-sizing:border-box;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);padding:0 13px;margin-bottom:8px}
-.add-form .create-addr input{flex:1 1 auto;width:auto;min-width:0;height:100%;background:transparent;border:0;border-radius:0;box-shadow:none;-webkit-appearance:none;appearance:none;outline:0;padding:0;margin:0;font-size:16px;color:var(--ink)}
+.add-form .create-addr input{flex:1 1 auto;width:auto;min-width:0;height:100%;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border:0;border-radius:0;box-shadow:none;-webkit-appearance:none;appearance:none;outline:0;padding:0;margin:0;font-size:16px;color:var(--ink)}
 .add-form .create-addr .create-suffix{flex:0 0 auto;color:var(--ink2);font-size:15px;line-height:1;white-space:nowrap;padding-left:2px}
 /* Create a mailbox, domain choice: two glass pills, the picked one in
    gold. The suffix on the address field follows the pick. */
@@ -514,6 +519,15 @@ html[data-theme="light"] .sel-bar{background:rgba(255,255,255,.92)}
    follows the same flattening. The delete action and its
    confirmation use the app's delete red. */
 .adm-sec{margin-bottom:22px}
+.adm-sec[hidden]{display:none}
+/* The Setup section folds away behind a small chevron on its label
+   row (Michae, 2026-12-03, late): no new box or fill, the app's small
+   chevron control, pointing up while the section is open like the
+   thread cards' chevron. The choice is kept in the prefs. */
+.adm-label-row{display:flex;align-items:center;justify-content:space-between}
+.adm-chev{flex:0 0 auto;width:30px;height:30px;margin:-6px -6px -6px 0;padding:0;border:0;border-radius:50%;background:transparent;color:var(--ink2);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.adm-chev svg{transition:transform .18s}
+.adm-chev.open svg{transform:rotate(180deg)}
 .adm-form{padding:6px 22px 4px}
 .adm-list-wrap{padding:2px 12px 0}
 .adm-edit{padding:0 22px 4px}
@@ -584,13 +598,18 @@ html[data-theme="light"] .scrim{background:rgba(20,22,26,.16)}
 #thread-list:empty{display:none}
 .thread-cards{display:flex;flex-direction:column;gap:10px}
 .thread-cards[hidden]{display:none!important}
-.thread-sec{background:var(--glass-reader);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+/* Thread cards carry the shared card fill (--glass), the fill they
+   shipped with: the reader's deeper shade (--glass-reader) is a black
+   tint that only reads layered over a lighter fill, so on the main
+   background the cards rendered as bare rows with no fill at all
+   (Michae, 2026-12-03, late: the expanded thread looked disorderly). */
+.thread-sec{background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
 .thread-head{display:flex;align-items:center;gap:11px;width:100%;padding:12px 14px;text-align:left}
 .thread-head .ava{width:40px;height:40px;font-size:15px;flex:0 0 40px}
 .th-main{flex:1;min-width:0;display:block}
 .th-name{display:block;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .th-prev{display:block;font-size:calc(13.5px * var(--rscale));color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
-.th-date{font-size:12.5px;color:var(--ink);flex:0 0 auto}
+.th-date{font-size:12.5px;color:var(--ink);flex:0 1 auto;min-width:0;max-width:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .th-chev{flex:0 0 auto;color:var(--ink2);transition:transform .18s}
 .thread-head.open .th-chev{transform:rotate(180deg)}
 .thread-body{border-top:0;padding:14px 16px;font-size:calc(15px * var(--rscale));line-height:calc(1.6 * var(--rscale));color:var(--ink);overflow-wrap:break-word}
@@ -703,6 +722,9 @@ html[data-theme="dark"][data-bg="photo"] body::after{background:rgba(0,0,0,.58)}
 /* The Background editor in Settings: Change and Remove, the same
    expanding-editor pattern as the password and signature editors. */
 .bg-editor{padding:4px 20px 18px}
+.ts-editor{padding:8px 20px 16px}
+.ts-editor[hidden]{display:none}
+.ts-editor input[type=range]{width:100%;height:28px;accent-color:var(--gold);cursor:pointer}
 .bg-editor[hidden]{display:none}
 .bg-editor .go{width:100%;height:48px;border-radius:999px;background:var(--gold);color:#1a1d21;font-weight:700;font-size:15px}
   /* Subscriptions page: flat rows on the page background, the settled
@@ -740,6 +762,14 @@ html[data-theme="dark"][data-bg="photo"] body::after{background:rgba(0,0,0,.58)}
    while the message scrolls under them; the sender row scrolls
    with the content and Reply and Forward stay at the end of the
    message, unpinned. ---------- */
+/* Shared layer order (Michae, 2026-12-03, late): the list's floating
+   chrome (head 25, bottom bar 20, selection bar 72) belongs to the
+   list view only. The full-screen sheets (account panel, drawer) sit
+   on one shared top layer (84/86) as direct children of the list
+   view, out of the scrolling list wrap, so no sheet ever renders
+   under the chrome or lets it float over the sheet's edges; toasts
+   (95) stay above everything. */
+#view-list{position:relative}
 .list-head{position:absolute;top:0;left:0;right:0;z-index:25;background:transparent;transition:transform .26s ease,visibility 0s linear 0s;will-change:transform}
 .list-head-in{max-width:680px;margin:0 auto;width:100%;padding:14px 14px 0}
 #view-list.head-hidden .list-head{transform:translateY(-103%);visibility:hidden;pointer-events:none;transition:transform .26s ease,visibility 0s linear .26s}
@@ -750,6 +780,7 @@ html[data-theme="dark"][data-bg="photo"] body::after{background:rgba(0,0,0,.58)}
 }
 @media (min-width:900px){
   .list-head-in{max-width:none;padding-left:30px;padding-right:30px}
+  .acct-drop{right:14px}
 }
 #view-reader .sub-wrap{padding-top:0}
 /* Reader top row (Michae, 2026-12-03, later still): the two buttons
@@ -799,36 +830,12 @@ html[data-theme="dark"][data-bg="photo"] body::after{background:rgba(0,0,0,.58)}
         <input type="search" id="search" placeholder="Search in mail" aria-label="Search in mail">
       </div>
       <button class="icon-btn" id="refresh-btn" type="button" aria-label="Refresh mailbox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3c4043" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
-      <button class="avatar-top" id="avatar-btn" aria-label="Accounts" aria-haspopup="true">M</button>
+      <button class="avatar-top" id="avatar-btn" aria-label="Accounts" aria-haspopup="true"><svg class="avglyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M6.2 9.8a6.3 6.3 0 1 0 12.6 0a6.3 6.3 0 1 0-12.6 0M18.6 9.8L21.6 12.4L18.4 13.3Z M14.7 8.1a1 1 0 1 0 2 0a1 1 0 1 0-2 0"/><path d="M17.8 20.6a8.2 8.2 0 0 0-9.6-3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </div>
     </div>
   </div>
   <div class="list-wrap" id="list-wrap">
-    <div class="acct-backdrop" id="acct-backdrop" hidden></div>
-    <div class="acct-drop" id="acct-drop" hidden role="menu" aria-label="Accounts">
-      <button class="sheet-close" id="drop-close" type="button" aria-label="Close accounts"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button>
-      <div class="acct-head">
-        <span class="ava" id="acct-head-ava">M</span>
-        <span style="min-width:0"><span class="an" id="acct-head-name" style="display:block">Michae</span><span class="ae" id="acct-head-mail"><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="b2d1dddcc6d3d1c6f2d0d8c4d4db9cd1dddf">[email&#160;protected]</a></span></span>
-      </div>
-      <p class="acct-label">Your accounts</p>
-      <div id="acct-list"></div>
-      <div class="acct-actions">
-        <button class="acct-action" id="acct-add-toggle"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Add an account</button>
-        <div class="add-form" id="add-form" hidden>
-          <p class="add-err" id="add-err"></p>
-          <a class="app-pw-link" id="add-applink" href="#" target="_blank" rel="noopener" hidden></a>
-          <input type="text" id="add-name" placeholder="Name (optional)" autocomplete="name">
-          <input type="email" id="add-email" placeholder="Email address" autocomplete="email">
-          <input type="password" id="add-pass" placeholder="Password" autocomplete="new-password">
-          <input type="password" id="add-appw" placeholder="App password" autocomplete="current-password" hidden>
-          <button class="go" id="add-account-btn" type="button">Add account</button>
-        </div>
-        <button class="acct-action" id="acct-admin" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/></svg>Admin</button>
-        <button class="acct-action google" id="google-btn" type="button"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.66-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.39 3.58v2.97h3.87c2.26-2.09 3.57-5.16 3.57-8.74z"/><path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.87-2.97c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.29v3.07A11.99 11.99 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.27 14.31A7.2 7.2 0 0 1 4.89 12c0-.8.14-1.58.38-2.31V6.62H1.29a12 12 0 0 0 0 10.76l3.98-3.07z"/><path fill="#EA4335" d="M12 4.74c1.76 0 3.35.61 4.6 1.8l3.44-3.44A11.98 11.98 0 0 0 12 0 12 12 0 0 0 1.29 6.62l3.98 3.07C6.22 6.85 8.87 4.74 12 4.74z"/></svg>Sign in with Google</button>
-        <button class="acct-action" id="acct-settings"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</button>
-      </div>
-    </div>
+
 
     <div class="box-title"><h2 id="box-heading">Inbox</h2></div>
     <div id="groups"></div>
@@ -855,11 +862,36 @@ html[data-theme="dark"][data-bg="photo"] body::after{background:rgba(0,0,0,.58)}
     </button>
   </div>
 
+  <div class="acct-backdrop" id="acct-backdrop" hidden></div>
+  <div class="acct-drop" id="acct-drop" hidden role="menu" aria-label="Accounts">
+    <button class="sheet-close" id="drop-close" type="button" aria-label="Close accounts"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button>
+    <div class="acct-head">
+      <span class="ava" id="acct-head-ava"><svg class="avglyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M6.2 9.8a6.3 6.3 0 1 0 12.6 0a6.3 6.3 0 1 0-12.6 0M18.6 9.8L21.6 12.4L18.4 13.3Z M14.7 8.1a1 1 0 1 0 2 0a1 1 0 1 0-2 0"/><path d="M17.8 20.6a8.2 8.2 0 0 0-9.6-3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+      <span style="min-width:0"><span class="an" id="acct-head-name" style="display:block">Michae</span><span class="ae" id="acct-head-mail"><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="b2d1dddcc6d3d1c6f2d0d8c4d4db9cd1dddf">[email&#160;protected]</a></span></span>
+    </div>
+    <p class="acct-label">Your accounts</p>
+    <div id="acct-list"></div>
+    <div class="acct-actions">
+      <button class="acct-action" id="acct-add-toggle"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Add an account</button>
+      <div class="add-form" id="add-form" hidden>
+        <p class="add-err" id="add-err"></p>
+        <a class="app-pw-link" id="add-applink" href="#" target="_blank" rel="noopener" hidden></a>
+        <input type="text" id="add-name" placeholder="Name (optional)" autocomplete="name">
+        <input type="email" id="add-email" placeholder="Email address" autocomplete="email">
+        <input type="password" id="add-pass" placeholder="Password" autocomplete="new-password">
+        <input type="password" id="add-appw" placeholder="App password" autocomplete="current-password" hidden>
+        <button class="go" id="add-account-btn" type="button">Add account</button>
+      </div>
+      <button class="acct-action" id="acct-admin" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/></svg>Admin</button>
+      <button class="acct-action google" id="google-btn" type="button"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.66-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.39 3.58v2.97h3.87c2.26-2.09 3.57-5.16 3.57-8.74z"/><path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.87-2.97c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.29v3.07A11.99 11.99 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.27 14.31A7.2 7.2 0 0 1 4.89 12c0-.8.14-1.58.38-2.31V6.62H1.29a12 12 0 0 0 0 10.76l3.98-3.07z"/><path fill="#EA4335" d="M12 4.74c1.76 0 3.35.61 4.6 1.8l3.44-3.44A11.98 11.98 0 0 0 12 0 12 12 0 0 0 1.29 6.62l3.98 3.07C6.22 6.85 8.87 4.74 12 4.74z"/></svg>Sign in with Google</button>
+      <button class="acct-action" id="acct-settings"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</button>
+    </div>
+  </div>
   <div class="scrim" id="scrim" hidden></div>
   <aside class="drawer" id="drawer" aria-label="Folders" hidden>
     <button class="sheet-close" id="drawer-close" type="button" aria-label="Close folders"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button>
     <button class="drawer-acct" id="drawer-acct">
-      <span class="ava" id="drawer-ava">M</span>
+      <span class="ava" id="drawer-ava"><svg class="avglyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M6.2 9.8a6.3 6.3 0 1 0 12.6 0a6.3 6.3 0 1 0-12.6 0M18.6 9.8L21.6 12.4L18.4 13.3Z M14.7 8.1a1 1 0 1 0 2 0a1 1 0 1 0-2 0"/><path d="M17.8 20.6a8.2 8.2 0 0 0-9.6-3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
       <span><span class="drawer-name" id="drawer-name" style="display:block">Michae</span><span class="drawer-mail" id="drawer-mail"><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="dab9b5b4aebbb9ae9ab8b0acbcb3f4b9b5b7">[email&#160;protected]</a></span></span>
     </button>
     <button class="drawer-item selected" data-box="inbox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-5l-2 3h-6l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>Inbox<span class="count" data-count="inbox"></span></button>
@@ -997,7 +1029,7 @@ html[data-theme="dark"][data-bg="photo"] body::after{background:rgba(0,0,0,.58)}
     <p class="set-label">Account</p>
     <div class="set-card">
       <button class="set-profile" id="set-profile-btn">
-        <span class="ava" id="set-ava">M</span>
+        <span class="ava" id="set-ava"><svg class="avglyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M6.2 9.8a6.3 6.3 0 1 0 12.6 0a6.3 6.3 0 1 0-12.6 0M18.6 9.8L21.6 12.4L18.4 13.3Z M14.7 8.1a1 1 0 1 0 2 0a1 1 0 1 0-2 0"/><path d="M17.8 20.6a8.2 8.2 0 0 0-9.6-3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
         <span><span id="set-name" style="display:block;font-weight:700;font-size:17px">Michae</span><span id="set-mail" style="color:var(--ink2);font-size:14px"><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="04676b6a7065677044666e72626d2a676b69">[email&#160;protected]</a></span></span>
         <span class="chev" style="margin-left:auto;color:#b0b5ba">›</span>
       </button>
@@ -1025,6 +1057,9 @@ html[data-theme="dark"][data-bg="photo"] body::after{background:rgba(0,0,0,.58)}
       <button class="set-row" id="set-appearance">Appearance<span class="val" id="appearance-val">Light</span><span class="chev">›</span></button>
       <button class="set-row" id="set-accent">Accent<span class="val" id="accent-val">Gold</span><span class="chev">›</span></button>
       <button class="set-row" id="set-textsize">Text size<span class="val" id="textsize-val">Normal</span><span class="chev">›</span></button>
+      <div class="ts-editor" id="ts-editor" hidden>
+        <input type="range" id="ts-range" min="80" max="130" step="1" value="100" aria-label="Custom text size">
+      </div>
       <button class="set-row" id="set-background">Background<span class="val" id="background-val">Plain</span><span class="chev">›</span></button>
       <div class="bg-editor" id="bg-editor" hidden>
         <button class="go" id="bg-change" type="button">Change photo</button>
@@ -1044,7 +1079,7 @@ html[data-theme="dark"][data-bg="photo"] body::after{background:rgba(0,0,0,.58)}
       <button class="icon-btn" data-back aria-label="Back to list"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#3c4043" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
       <span style="font-size:19px;font-weight:700">Admin</span>
     </div>
-    <p class="set-label">Setup</p>
+    <p class="set-label adm-label-row">Setup<button type="button" class="adm-chev" id="adm-setup-toggle" aria-expanded="true" aria-controls="adm-setup" aria-label="Collapse the Setup section"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button></p>
     <div class="adm-sec" id="adm-setup">
       <div class="set-row">Loading</div>
     </div>
@@ -1604,7 +1639,22 @@ function renderCreatePills(domains){
   });
   document.getElementById('create-suffix').textContent='@'+CREATE_DOMAIN;
 }
+/* The Setup section's folded state lives in the prefs
+   (admSetupOpen, default open) and is reapplied on every Admin
+   open, so the section stays the way he left it. */
+function applyAdmSetup(){
+  var open=PREFS.admSetupOpen!==false;
+  var sec=document.getElementById('adm-setup');
+  var btn=document.getElementById('adm-setup-toggle');
+  if(sec) sec.hidden=!open;
+  if(btn){
+    btn.setAttribute('aria-expanded', open?'true':'false');
+    btn.setAttribute('aria-label', open?'Collapse the Setup section':'Expand the Setup section');
+    btn.classList.toggle('open', open);
+  }
+}
 function loadAdminPage(){
+  applyAdmSetup();
   ADM_TARGET=null;
   document.getElementById('adm-edit').hidden=true;
   document.getElementById('adm-err').textContent='';
@@ -1996,6 +2046,7 @@ function savePrefs(){
   PREFS.theme=['light','dark','device'][appIdx]||'light';
   PREFS.accent=(typeof accentOptions!=='undefined'&&accentOptions&&accentOptions[accentIdx])?accentOptions[accentIdx].id:(PREFS.accent||'gold');
   PREFS.textSize=(typeof textSizeOptions!=='undefined'&&textSizeOptions&&textSizeOptions[tsIdx])?textSizeOptions[tsIdx].id:(PREFS.textSize||'normal');
+  PREFS.textScale=(typeof tsScale!=='undefined'&&tsScale)?tsScale:(PREFS.textScale||1);
   PREFS.background=(typeof bgMode!=='undefined'&&bgMode)?bgMode:(PREFS.background||'plain');
   PREFS.stay=stayOptions[stayIdx];
   try{localStorage.setItem('bjvfi_mail_prefs',JSON.stringify(PREFS));}catch(e){}
@@ -2217,6 +2268,13 @@ function shrinkOversizedThumb(m){
   });
 }
 var AVPENDING={};
+/* The no-photo fallback, his pick (2026-12-03, late): a head in
+   profile facing right, drawn bare in the current foreground color,
+   the eye a true knockout (an even-odd hole in the filled path, so
+   the surface behind shows through on any background), a stroked
+   shoulder arc under it. No circle, no fill, no letters; only a real
+   photo (img.avpic) is round. */
+var AVA_GLYPH='<svg class="avglyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M6.2 9.8a6.3 6.3 0 1 0 12.6 0a6.3 6.3 0 1 0-12.6 0M18.6 9.8L21.6 12.4L18.4 13.3Z M14.7 8.1a1 1 0 1 0 2 0a1 1 0 1 0-2 0"/><path d="M17.8 20.6a8.2 8.2 0 0 0-9.6-3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 function applyAvatar(email,url){
   if(!url) return;
   document.querySelectorAll('[data-avemail]').forEach(function(elm){
@@ -2226,18 +2284,19 @@ function applyAvatar(email,url){
       img=document.createElement('img'); img.className='avpic'; img.alt='';
       img.addEventListener('load',function(){
         if(!img.naturalWidth) return;
-        /* the photo is really on screen: take the initials out from
-           behind it, so nothing shows through a transparent logo */
-        var t='';
+        /* the photo is really on screen: take the fallback glyph out
+           from behind it, so nothing shows through a transparent
+           logo */
+        var g=elm.querySelector('.avglyph');
+        if(g) g.parentNode.removeChild(g);
         Array.prototype.slice.call(elm.childNodes).forEach(function(n){
-          if(n.nodeType===3){ t+=n.textContent; elm.removeChild(n); }
+          if(n.nodeType===3) elm.removeChild(n);
         });
-        if(t) elm.dataset.avinitial=t;
       });
       img.addEventListener('error',function(){
-        /* no usable photo after all: put the initials avatar back */
+        /* no usable photo after all: put the fallback glyph back */
         if(img.parentNode) img.parentNode.removeChild(img);
-        if(elm.dataset.avinitial&&!elm.textContent) elm.textContent=elm.dataset.avinitial;
+        if(!elm.querySelector('.avglyph')&&!elm.textContent) elm.innerHTML=AVA_GLYPH;
       });
       elm.appendChild(img);
     }
@@ -2500,20 +2559,20 @@ function unreadFor(id){
 function applyAccountUI(){
   var a=acct(); if(!a) return;
   var av=document.getElementById('avatar-btn');
-  av.textContent=acctInitial(a); av.style.background=a.color; av.style.color=a.gold?'var(--gold)':'#fff';
-  document.getElementById('acct-head-ava').textContent=acctInitial(a);
-  document.getElementById('acct-head-ava').style.background=a.color;
-  document.getElementById('acct-head-ava').style.color=a.gold?'var(--gold)':'#fff';
+  av.innerHTML=AVA_GLYPH; av.style.background=''; av.style.color='';
+  document.getElementById('acct-head-ava').innerHTML=AVA_GLYPH;
+  document.getElementById('acct-head-ava').style.background='';
+  document.getElementById('acct-head-ava').style.color='';
   document.getElementById('acct-head-name').textContent=a.name;
   document.getElementById('acct-head-mail').textContent=a.email;
-  document.getElementById('drawer-ava').textContent=acctInitial(a);
-  document.getElementById('drawer-ava').style.background=a.color;
-  document.getElementById('drawer-ava').style.color=a.gold?'var(--gold)':'#fff';
+  document.getElementById('drawer-ava').innerHTML=AVA_GLYPH;
+  document.getElementById('drawer-ava').style.background='';
+  document.getElementById('drawer-ava').style.color='';
   document.getElementById('drawer-name').textContent=a.name;
   document.getElementById('drawer-mail').textContent=a.email;
-  document.getElementById('set-ava').textContent=acctInitial(a);
-  document.getElementById('set-ava').style.background=a.color;
-  document.getElementById('set-ava').style.color=a.gold?'var(--gold)':'#fff';
+  document.getElementById('set-ava').innerHTML=AVA_GLYPH;
+  document.getElementById('set-ava').style.background='';
+  document.getElementById('set-ava').style.color='';
   document.getElementById('set-name').textContent=a.name;
   document.getElementById('set-mail').textContent=a.email;
   document.getElementById('c-from').value=a.email;
@@ -2529,7 +2588,7 @@ function renderAccounts(){
     var cur=a.id===currentAccountId;
     var u=unreadFor(a.id);
     html+='<div class="acct-row" data-acct="'+esc(a.id)+'" role="button" tabindex="0">'
-      +'<span class="ava" style="background:'+a.color+';color:'+(a.gold?'var(--gold)':'#fff')+'">'+esc(acctInitial(a))+'</span>'
+      +'<span class="ava">'+AVA_GLYPH+'</span>'
       +'<span class="am"><span class="an" style="display:block">'+esc(a.name)+'</span><span class="ae" style="display:block">'+esc(a.email)+'</span></span>'
       +(u?'<span class="un">'+u+'</span>':'')
       +(cur?'<span class="cur">Current</span>':'')
@@ -3204,7 +3263,7 @@ function render(){
       +'<button class="row'+(m.unread?' unread':'')+(picked?' picked':'')+'" data-id="'+m.id+'" data-uid="'+esc(m.uid==null?'':String(m.uid))+'">'
       +'<span class="row-line" aria-hidden="true"></span>'
       +(selectMode?'<span class="sel-check'+(picked?' on':'')+'">'+(picked?checkSvg:'')+'</span>':'')
-      +'<span class="ava-wrap" data-profile="'+m.id+'"><span class="ava" style="background:'+m.color+'"'+(p.email?' data-avemail="'+esc(p.email)+'"':'')+'>'+esc(initial)+'</span>'
+      +'<span class="ava-wrap" data-profile="'+m.id+'"><span class="ava"'+(p.email?' data-avemail="'+esc(p.email)+'"':'')+'>'+AVA_GLYPH+'</span>'
       +(m.badge?'<span class="ava-badge">'+BADGES[m.badge]+'</span>':'')+'</span>'
       +'<span class="row-main"><span class="row-top"><span class="sender">'+esc(senderText)+'</span>'+countHtml
       +(m.unread?'<span class="dot"></span>':'')+(hasAtt?'':timeHtml)+'</span>'
@@ -4053,8 +4112,9 @@ function renderThreadSegs(m){
     var prev=((s.paras[0]||'').replace(/\s+/g,' ')).trim();
     html+='<div class="thread-sec">'
       +'<button class="thread-head" data-tsec="'+idx+'" aria-expanded="false">'
-      +'<span class="ava" data-tprofile="'+idx+'" role="button" aria-label="Profile of '+esc(sp.name)+'" style="background:'+sColor+'"'+(sp.email?' data-avemail="'+esc(sp.email)+'"':'')+'>'+esc(sInitial)+'</span>'
-      +'<span class="th-main"><span class="th-name">'+esc(sp.name)+(s.date?' <span class="th-date-inline" style="font-weight:500;color:var(--ink);font-size:13px;margin-left:6px">'+esc(s.date)+'</span>':'')+'</span><span class="th-prev">'+esc(prev)+'</span></span>'
+      +'<span class="ava" data-tprofile="'+idx+'" role="button" aria-label="Profile of '+esc(sp.name)+'"'+(sp.email?' data-avemail="'+esc(sp.email)+'"':'')+'>'+AVA_GLYPH+'</span>'
+      +'<span class="th-main"><span class="th-name">'+esc(sp.name)+'</span><span class="th-prev">'+esc(prev)+'</span></span>'
+      +(s.date?'<span class="th-date">'+esc(fmtWhen(s.date))+'</span>':'')
       +'<svg class="th-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>'
       +'</button>'
       +'<div class="thread-body" data-tbody="'+idx+'" hidden></div>'
@@ -4129,8 +4189,8 @@ function openProfile(m, from){
   mine.forEach(function(x){ if(x.unread) unread++; });
   profilePerson={name:p.name, email:p.email||''};
   var ava=document.getElementById('p-ava');
-  ava.style.background=m.color;
-  ava.textContent=(p.name||'?').replace('(','').charAt(0).toUpperCase()||'?';
+  ava.style.background='';
+  ava.innerHTML=AVA_GLYPH;
   if(p.email) ava.setAttribute('data-avemail', p.email); else ava.removeAttribute('data-avemail');
   document.getElementById('p-name').textContent=p.name;
   document.getElementById('p-mail').textContent=p.email||'';
@@ -4160,7 +4220,7 @@ function fillReader(m){
   var p=personOf(m);
   document.getElementById('r-subject').textContent=m.subject;
   var ava=document.getElementById('r-ava');
-  ava.style.background=m.color; ava.textContent=(p.name||'?').replace('(','').charAt(0).toUpperCase();
+  ava.style.background=''; ava.innerHTML=AVA_GLYPH;
   if(p.email) ava.setAttribute('data-avemail', p.email); else ava.removeAttribute('data-avemail');
   document.getElementById('r-name').textContent=p.name;
   document.getElementById('r-mail').textContent=p.email;
@@ -4916,6 +4976,11 @@ document.getElementById('sub-label').addEventListener('input', function(){
   var v=this.value.toLowerCase().replace(/[^a-z0-9-]/g,'');
   if(v!==this.value) this.value=v;
 });
+document.getElementById('adm-setup-toggle').addEventListener('click', function(){
+  PREFS.admSetupOpen=(PREFS.admSetupOpen===false)?true:false;
+  savePrefs();
+  applyAdmSetup();
+});
 document.getElementById('sub-add-btn').addEventListener('click', function(){
   var err=document.getElementById('sub-err');
   var msg=document.getElementById('sub-msg');
@@ -5287,19 +5352,49 @@ document.getElementById('set-accent').addEventListener('click', function(){
 var textSizeOptions=[
   {id:'compact',name:'Compact'},
   {id:'normal',name:'Normal'},
-  {id:'large',name:'Large'}
+  {id:'large',name:'Large'},
+  {id:'custom',name:'Custom'}
 ];
 var tsIdx=1;
 for(var ti=0;ti<textSizeOptions.length;ti++){ if(textSizeOptions[ti].id===PREFS.textSize) tsIdx=ti; }
+/* The Custom choice carries its own scale in the prefs (textScale,
+   0.8 to 1.3 around Normal), applied through the same --rscale
+   variable the presets set, so everything the presets drive (body
+   text, headings, thread card text) follows it the same way. The
+   head script applies it before first paint; applyTextSize keeps
+   the live document and the Settings row in step. */
+var tsScale=(typeof PREFS.textScale==='number'&&PREFS.textScale>=0.8&&PREFS.textScale<=1.3)?PREFS.textScale:1;
+function tsLabel(){
+  var o=textSizeOptions[tsIdx];
+  return o.id==='custom'?('Custom · '+Math.round(tsScale*100)+'%'):o.name;
+}
 function applyTextSize(){
-  document.documentElement.setAttribute('data-textsize', textSizeOptions[tsIdx].id);
-  document.getElementById('textsize-val').textContent=textSizeOptions[tsIdx].name;
+  var o=textSizeOptions[tsIdx];
+  document.documentElement.setAttribute('data-textsize', o.id);
+  if(o.id==='custom'){
+    document.documentElement.style.setProperty('--rscale', String(tsScale));
+  } else {
+    document.documentElement.style.removeProperty('--rscale');
+  }
+  document.getElementById('textsize-val').textContent=tsLabel();
+  var ed=document.getElementById('ts-editor');
+  if(ed) ed.hidden=o.id!=='custom';
+  var rg=document.getElementById('ts-range');
+  if(rg) rg.value=String(Math.round(tsScale*100));
 }
 document.getElementById('set-textsize').addEventListener('click', function(){
   tsIdx=(tsIdx+1)%textSizeOptions.length;
   applyTextSize();
   savePrefs();
-  toast('Text size: '+textSizeOptions[tsIdx].name);
+  toast('Text size: '+tsLabel());
+});
+document.getElementById('ts-range').addEventListener('input', function(){
+  tsScale=(parseInt(this.value,10)||100)/100;
+  if(textSizeOptions[tsIdx].id!=='custom'){
+    for(var ci=0;ci<textSizeOptions.length;ci++){ if(textSizeOptions[ci].id==='custom') tsIdx=ci; }
+  }
+  applyTextSize();
+  savePrefs();
 });
 /* Background: plain (the theme's black or white, as always), or the
    person's own photo. The photo is picked on the device, downscaled
@@ -6236,7 +6331,7 @@ function subsRowHtml(s, canUnsub){
     ? '<span class="sel-check'+(sel?' on':'')+'">'+(sel?checkSvg:'')+'</span>'
     : '<button class="sel-pill" data-block="'+esc(s.email)+'" type="button">Block</button>';
   return '<div class="subs-row" data-sub="'+esc(s.email)+'" data-can="'+(canUnsub?'1':'')+'">'
-    + '<span class="ava" data-avemail="'+esc(s.email)+'">'+esc(((s.name||s.email||'?').replace('(','').charAt(0).toUpperCase()||'?'))+'</span>'
+    + '<span class="ava" data-avemail="'+esc(s.email)+'">'+AVA_GLYPH+'</span>'
     + '<span class="who"><span class="subs-name">'+esc(s.name||s.email)+'</span>'
     + '<span class="subs-addr">'+esc(s.email)+'</span>'
     + '<span class="subs-meta">'+esc(meta)+'</span></span>'
