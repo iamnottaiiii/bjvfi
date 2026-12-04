@@ -437,9 +437,15 @@
 /* Create a mailbox: the address field is the name only, with the
    "@mails.bjvfi.com" ending fixed on the field, never typed. The wrap
    carries the field's glass shell; the input inside is bare. */
-.create-addr{display:flex;align-items:center;width:100%;height:48px;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);padding:0 13px;margin-bottom:8px}
-.create-addr input{flex:1;width:auto;min-width:0;height:100%;background:transparent;border:0;outline:0;padding:0;margin:0}
-.create-addr .create-suffix{color:var(--ink2);font-size:15px;white-space:nowrap}
+/* The address name and its fixed domain suffix are ONE joined field:
+   the wrapper carries the field fill and radius, the input inside is
+   fully transparent (the stronger selectors below keep the generic
+   .add-form input field styling, and the dark theme's input border
+   color, from ever giving the input a box of its own), and the
+   suffix sits inside the same field on the same baseline. */
+.add-form .create-addr{display:flex;align-items:center;width:100%;height:48px;box-sizing:border-box;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);padding:0 13px;margin-bottom:8px}
+.add-form .create-addr input{flex:1 1 auto;width:auto;min-width:0;height:100%;background:transparent;border:0;border-radius:0;box-shadow:none;-webkit-appearance:none;appearance:none;outline:0;padding:0;margin:0;font-size:16px;color:var(--ink)}
+.add-form .create-addr .create-suffix{flex:0 0 auto;color:var(--ink2);font-size:15px;line-height:1;white-space:nowrap;padding-left:2px}
 /* Create a mailbox, domain choice: two glass pills, the picked one in
    gold. The suffix on the address field follows the pick. */
 .create-domains{display:flex;gap:8px;margin-bottom:8px}
@@ -1377,6 +1383,11 @@ function downscaleThumb(b64, type){
     img.src='data:'+(type||'image/jpeg')+';base64,'+b64;
   });
 }
+function oiLiveRow(email, box, uid){
+  var m=null;
+  MESSAGES.forEach(function(x){ if(x.acct===email && x.box===box && String(x.uid)===uid) m=x; });
+  return m;
+}
 function oiFillRowPreviews(email, box, threads){
   var started=0;
   threads.forEach(function(t){
@@ -1384,35 +1395,54 @@ function oiFillRowPreviews(email, box, threads){
     var uid=String(t.id);
     var key=thumbKey(email, box, uid);
     if(THSTORE[key] || OI_THUMB_BUSY[key]) return;
-    var live=null;
-    MESSAGES.forEach(function(m){ if(m.acct===email && m.box===box && String(m.uid)===uid) live=m; });
-    if(live && live.thumb) return;
     started++;
     OI_THUMB_BUSY[key]=1;
-    oiFetch(email,'/threads/'+t.id).then(function(d){
-      var msgs=d.messages||[];
-      var newest=msgs.length?msgs[msgs.length-1]:null;
-      if(!newest) return;
-      var atts=newest.attachments||[];
-      var m=null;
-      MESSAGES.forEach(function(x){ if(x.acct===email && x.box===box && String(x.uid)===uid) m=x; });
-      if(m && atts.length) m.attachments=atts.map(function(a){ return {name:a.filename||'attachment', type:a.contentType||'', size:a.size||0}; });
-      var img=null;
-      for(var i=0;i<atts.length;i++){
-        var a=atts[i];
-        if(a.stored && /^image\//i.test(a.contentType||'') && a.size>0 && a.size<=6291456){ img=a; break; }
+    /* The list rows are merged into MESSAGES only after the counts
+       riding with the list come back, which can land after this
+       thread fetch, and a later reload replaces the row objects
+       outright. So the live row is looked up fresh at every step,
+       and the first step waits for the row to exist at all. */
+    var tries=0;
+    function attempt(){
+      var row=oiLiveRow(email, box, uid);
+      if(!row){
+        if(++tries<=6){ setTimeout(attempt, 400); return; }
+        delete OI_THUMB_BUSY[key];
+        return;
       }
-      if(!img || !m) return;
-      return oiAttB64(email, img.id).then(function(b64){
-        if(!b64) return;
-        return downscaleThumb(b64, img.contentType).then(function(th){
-          if(!th) return;
-          m.thumb=th; m.thumbType='image/jpeg';
-          cacheThumb(m);
-          if(currentBox===box && currentAccountId===email) render();
+      if(row.thumb){ delete OI_THUMB_BUSY[key]; return; }
+      oiFetch(email,'/threads/'+t.id).then(function(d){
+        var msgs=d.messages||[];
+        var newest=msgs.length?msgs[msgs.length-1]:null;
+        if(!newest){ delete OI_THUMB_BUSY[key]; return; }
+        var atts=newest.attachments||[];
+        var m=oiLiveRow(email, box, uid);
+        if(m && atts.length) m.attachments=atts.map(function(a){ return {name:a.filename||'attachment', type:a.contentType||'', size:a.size||0}; });
+        var img=null;
+        for(var i=0;i<atts.length;i++){
+          var a=atts[i];
+          if(a.stored && /^image\//i.test(a.contentType||'') && a.size>0 && a.size<=6291456){ img=a; break; }
+        }
+        if(!img){
+          if(m && currentBox===box && currentAccountId===email) render();
+          delete OI_THUMB_BUSY[key];
+          return;
+        }
+        return oiAttB64(email, img.id).then(function(b64){
+          if(!b64){ delete OI_THUMB_BUSY[key]; return; }
+          return downscaleThumb(b64, img.contentType).then(function(th){
+            var m2=oiLiveRow(email, box, uid);
+            if(m2 && th){
+              m2.thumb=th; m2.thumbType='image/jpeg';
+              cacheThumb(m2);
+              if(currentBox===box && currentAccountId===email) render();
+            }
+            delete OI_THUMB_BUSY[key];
+          });
         });
-      });
-    }).catch(function(){}).then(function(){ delete OI_THUMB_BUSY[key]; });
+      }).catch(function(){ delete OI_THUMB_BUSY[key]; });
+    }
+    attempt();
   });
 }
 function oiGet(email, threadId){
