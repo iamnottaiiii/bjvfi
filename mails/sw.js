@@ -6,6 +6,8 @@ self.addEventListener('push', function (event) {
   var title = data.title || 'New mail';
   var options = {
     body: data.body || 'You have a new email',
+    icon: '/mails/icon-192.png',
+    badge: '/mails/icon-192.png',
     tag: data.tag || 'bjvfi-mail',
     data: { url: data.url || '/mails/', threadId: data.threadId || null }
   };
