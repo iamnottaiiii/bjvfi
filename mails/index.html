@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<script>
+/* Theme and accent are applied before first paint, from the same prefs
+   the Settings rows write, so the app never flashes the wrong skin.
+   'device' follows the system scheme, resolved again live by the
+   Settings code whenever the device flips. */
+(function(){try{var p=JSON.parse(localStorage.getItem('bjvfi_mail_prefs')||'{}')||{};var t=p.theme||'light';if(t==='device'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');document.documentElement.setAttribute('data-accent',p.accent||'gold');}catch(e){}})();
+</script>
 <link rel="icon" href="data:,">
 <title>Bjvfi Mail</title>
 <style>
@@ -20,6 +27,8 @@
     --ink3:#80868b;
     --line:rgba(30,35,45,.07);
     --gold:#FFD24D;
+    --gold-rgb:255,210,77;
+    --gold-deep-rgb:230,180,20;
     --del:#d93025;
     --tog:#8a6d00;
     --red:#e53935;
@@ -73,7 +82,7 @@
   .acct-row .an{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .acct-row .ae{font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .acct-row .un{flex:0 0 auto;background:var(--red);color:#fff;font-size:11px;font-weight:700;min-width:20px;height:18px;padding:0 5px;border-radius:999px;display:flex;align-items:center;justify-content:center}
-  .acct-row .cur{flex:0 0 auto;font-size:12px;font-weight:700;color:#8a6d00;background:rgba(255,210,77,.35);padding:5px 9px;border-radius:999px}
+  .acct-row .cur{flex:0 0 auto;font-size:12px;font-weight:700;color:var(--tog);background:rgba(var(--gold-rgb),.35);padding:5px 9px;border-radius:999px}
   .acct-remove{flex:0 0 32px;width:32px;height:32px;border-radius:50%;background:var(--glass);color:#c5221f;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center}
   .acct-actions{display:flex;flex-direction:column;gap:2px;padding-top:8px;border-top:1px solid var(--line);margin-top:8px}
   .acct-action{display:flex;align-items:center;gap:12px;width:100%;padding:12px 10px;border-radius:14px;font-size:15px;font-weight:600;text-align:left}
@@ -162,7 +171,7 @@
   .dock-btn{pointer-events:auto;width:48px;height:48px;border-radius:50%;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);box-shadow:0 4px 16px rgba(30,35,45,.09),0 1px 3px rgba(30,35,45,.05);display:flex;align-items:center;justify-content:center;position:relative;color:#3c4043;flex:0 0 48px}
   .dock-btn.selected{background:var(--gold);backdrop-filter:none;-webkit-backdrop-filter:none;border-color:rgba(255,255,255,.6);color:#1a1d21}
   .dock-badge{position:absolute;top:-3px;right:-3px;background:var(--red);color:#fff;font-size:10.5px;font-weight:700;min-width:20px;height:18px;padding:0 5px;border-radius:999px;display:flex;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.85)}
-  .compose-fab{pointer-events:auto;width:60px;height:60px;border-radius:50%;background:var(--gold);color:#1a1d21;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(230,180,20,.45), 0 3px 8px rgba(0,0,0,.12);flex:0 0 60px;border:1px solid rgba(255,255,255,.55)}
+  .compose-fab{pointer-events:auto;width:60px;height:60px;border-radius:50%;background:var(--gold);color:#1a1d21;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(var(--gold-deep-rgb),.45), 0 3px 8px rgba(0,0,0,.12);flex:0 0 60px;border:1px solid rgba(255,255,255,.55)}
 
   /* drawer */
   .scrim{position:fixed;inset:0;background:rgba(20,22,26,.38);opacity:0;pointer-events:none;transition:opacity .22s;z-index:30}
@@ -175,7 +184,7 @@
   .drawer-name{font-weight:700;font-size:16px}
   .drawer-mail{font-size:13.5px;color:var(--ink2)}
   .drawer-item{display:flex;align-items:center;gap:14px;width:100%;padding:13px 12px;border-radius:16px;font-size:15.5px;font-weight:500;text-align:left;min-height:48px}
-  .drawer-item.selected{background:rgba(255,210,77,.30)}
+  .drawer-item.selected{background:rgba(var(--gold-rgb),.30)}
   .drawer-item .count{margin-left:auto;font-size:13px;color:var(--ink2);font-weight:600}
   .drawer-sep{height:1px;background:var(--line);margin:10px 12px}
 
@@ -236,12 +245,12 @@
   .field input{flex:1;border:0;outline:0;background:transparent;min-width:0}
   .fmt-toggle{flex:0 0 auto;height:40px;padding:0 12px;border-radius:999px;background:var(--glass);border:1px solid rgba(255,255,255,.55);display:flex;align-items:center;gap:5px;font-size:15px;font-weight:800;color:#3c4043}
   .fmt-toggle:active{background:var(--glass)}
-  .fmt-toggle.open{background:rgba(255,210,77,.35);color:var(--ink)}
+  .fmt-toggle.open{background:rgba(var(--gold-rgb),.35);color:var(--ink)}
   .fmt-toggle .fmt-chev{transition:transform .18s}
   .fmt-toggle.open .fmt-chev{transform:rotate(180deg)}
   .fmt-bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:20px;box-shadow:var(--shadow);padding:8px 10px;margin-top:14px}
   .fmt-btn{min-width:42px;height:40px;padding:0 10px;border-radius:12px;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;color:#3c4043}
-  .fmt-btn:active,.fmt-btn.on{background:rgba(255,210,77,.35);color:var(--ink)}
+  .fmt-btn:active,.fmt-btn.on{background:rgba(var(--gold-rgb),.35);color:var(--ink)}
   .fmt-sep{width:1px;height:24px;background:var(--line);margin:0 3px;flex:0 0 1px}
   .fmt-size{height:40px;border:1px solid rgba(255,255,255,.55);outline:0;background:var(--glass);border-radius:12px;font-size:14px;font-weight:600;padding:0 8px}
   .attach-bar{display:flex;align-items:center;gap:10px;margin-top:14px}
@@ -259,14 +268,14 @@
   .body-card{background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px 22px;margin-top:14px}
   .editor{min-height:220px;outline:0;line-height:1.55;font-size:16px;color:var(--ink)}
   .editor img.inline-photo{max-width:100%;height:auto;border-radius:14px;display:block;margin:8px 0}
-  .spin-svg{animation:spin .8s linear infinite}
+  .spin-svg{animation:spin .8s linear infinite;color:var(--gold)}
   .chip .cthumb .spin-svg{width:20px;height:20px}
   .inline-photo-loading{display:flex;align-items:center;justify-content:center;width:120px;height:88px;border-radius:14px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);margin:8px 0}
   .inline-photo-loading .spin-svg{width:26px;height:26px}
   .reader-body img.inline-photo{max-width:100%;height:auto;border-radius:14px;display:block;margin:10px 0}
   .attach-bar{flex-wrap:wrap}
   .editor:empty::before{content:attr(data-placeholder);color:#9aa0a6;pointer-events:none}
-  .send-btn{height:52px;padding:0 22px;border-radius:999px;background:var(--gold);font-weight:700;font-size:15.5px;display:flex;align-items:center;gap:8px;box-shadow:0 8px 20px rgba(230,180,20,.4)}
+  .send-btn{height:52px;padding:0 22px;border-radius:999px;background:var(--gold);font-weight:700;font-size:15.5px;display:flex;align-items:center;gap:8px;box-shadow:0 8px 20px rgba(var(--gold-deep-rgb),.4)}
   .draft-btn{height:52px;padding:0 18px;border-radius:999px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);font-weight:600;font-size:15px;box-shadow:var(--shadow)}
 
   /* ---------- SETTINGS ---------- */
@@ -297,7 +306,7 @@
   .signin-field input[type="email"]{padding-right:16px}
   .signin-field input:focus{border-color:var(--gold);background:var(--glass)}
   .show-btn{position:absolute;right:8px;top:8px;height:40px;padding:0 14px;border-radius:999px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid rgba(255,255,255,.6);font-size:13.5px;font-weight:700;box-shadow:var(--shadow)}
-  .signin-btn{width:100%;height:56px;border-radius:999px;background:var(--gold);font-size:16.5px;font-weight:700;margin-top:6px;box-shadow:0 8px 20px rgba(230,180,20,.4)}
+  .signin-btn{width:100%;height:56px;border-radius:999px;background:var(--gold);font-size:16.5px;font-weight:700;margin-top:6px;box-shadow:0 8px 20px rgba(var(--gold-deep-rgb),.4)}
   .signin-err{color:#c5221f;font-size:14px;margin:0 0 10px}
   .signin-err:empty{display:none}
 
@@ -360,7 +369,7 @@
 .ava{position:relative;overflow:hidden}
 .ava img.avpic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;background:transparent;border:0;box-shadow:none}
 .sel-pill{flex:0 0 auto;height:48px;padding:0 18px;border-radius:999px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);box-shadow:var(--shadow);font-size:15px;font-weight:600;display:flex;align-items:center}
-.sel-pill.on{background:rgba(255,210,77,.35)}
+.sel-pill.on{background:rgba(var(--gold-rgb),.35)}
 .sel-bar{position:fixed;left:0;right:0;margin-left:auto;margin-right:auto;width:max-content;max-width:96vw;bottom:104px;z-index:72;display:flex;align-items:center;gap:4px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:999px;box-shadow:var(--shadow-lg);padding:6px 8px;flex-wrap:nowrap;justify-content:center}
 .sel-bar[hidden]{display:none}
 .sel-bar span{font-size:13.5px;font-weight:700;padding:0 6px;white-space:nowrap}
@@ -369,7 +378,7 @@
 .sel-bar button.danger{color:var(--del)}
 .sel-check{flex:0 0 26px;width:26px;height:26px;border-radius:50%;border:2px solid var(--glass-border);display:flex;align-items:center;justify-content:center;color:#1a1d21;margin-top:13px;background:transparent}
 .sel-check.on{background:var(--gold);border-color:rgba(255,255,255,.6)}
-.row.picked{background:rgba(255,210,77,.16)}
+.row.picked{background:rgba(var(--gold-rgb),.16)}
 .prev-seg{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
 .prev-date{font-size:13px;color:var(--ink);font-weight:600;margin-bottom:8px}
 .app-pw-link{display:block;color:var(--tog);font-weight:700;font-size:14.5px;margin:0 0 10px;text-decoration:none}
@@ -576,6 +585,29 @@ html[data-theme="dark"] .thread-body a,html[data-theme="dark"] #r-body a{color:#
 .ava-wrap[data-profile]{cursor:pointer}
 #r-ava{cursor:pointer}
 html[data-theme="dark"] .toast,html[data-theme="dark"] .undo-toast{background:rgba(38,44,52,.55)}
+/* Accent choices (Settings): one variable swap re-skins every surface
+   that uses the accent today. --gold is the fill, --gold-rgb its tint
+   channel, --gold-deep-rgb the glow under the big buttons, and --tog
+   the text-facing variant: deep on white, bright on black, the way
+   gold already works. Links are not the accent and keep their blue. */
+html[data-accent="gold"]{--gold:#FFD24D;--gold-rgb:255,210,77;--gold-deep-rgb:230,180,20}
+html[data-accent="blue"]{--gold:#4C9AFF;--gold-rgb:76,154,255;--gold-deep-rgb:30,110,230}
+html[data-accent="green"]{--gold:#34C172;--gold-rgb:52,193,114;--gold-deep-rgb:24,150,80}
+html[data-accent="purple"]{--gold:#9E6BFF;--gold-rgb:158,107,255;--gold-deep-rgb:120,70,230}
+html[data-accent="red"]{--gold:#F04B41;--gold-rgb:240,75,65;--gold-deep-rgb:205,45,35}
+html[data-accent="pink"]{--gold:#FF6FA5;--gold-rgb:255,111,165;--gold-deep-rgb:230,70,130}
+html[data-theme="light"][data-accent="gold"]{--tog:#8a6d00}
+html[data-theme="dark"][data-accent="gold"]{--tog:#FFD24D}
+html[data-theme="light"][data-accent="blue"]{--tog:#0B57D0}
+html[data-theme="dark"][data-accent="blue"]{--tog:#7AB8FF}
+html[data-theme="light"][data-accent="green"]{--tog:#137333}
+html[data-theme="dark"][data-accent="green"]{--tog:#5BD68D}
+html[data-theme="light"][data-accent="purple"]{--tog:#6C2BD9}
+html[data-theme="dark"][data-accent="purple"]{--tog:#B18CFF}
+html[data-theme="light"][data-accent="red"]{--tog:#B3261E}
+html[data-theme="dark"][data-accent="red"]{--tog:#FF7A6E}
+html[data-theme="light"][data-accent="pink"]{--tog:#C2185B}
+html[data-theme="dark"][data-accent="pink"]{--tog:#FF8FBB}
 </style>
 </head>
 <body>
@@ -830,6 +862,7 @@ html[data-theme="dark"] .toast,html[data-theme="dark"] .undo-toast{background:rg
     <p class="set-label">General</p>
     <div class="set-card">
       <button class="set-row" id="set-appearance">Appearance<span class="val" id="appearance-val">Light</span><span class="chev">›</span></button>
+      <button class="set-row" id="set-accent">Accent<span class="val" id="accent-val">Gold</span><span class="chev">›</span></button>
       <button class="set-row" id="set-refresh">Refresh mailbox<span class="chev">›</span></button>
       <button class="set-row" id="signout-btn" style="color:#c5221f;font-weight:600">Sign out</button>
     </div>
@@ -1417,7 +1450,7 @@ function oiFillRowPreviews(email, box, threads){
         if(!newest){ delete OI_THUMB_BUSY[key]; return; }
         var atts=newest.attachments||[];
         var m=oiLiveRow(email, box, uid);
-        if(m && atts.length) m.attachments=atts.map(function(a){ return {name:a.filename||'attachment', type:a.contentType||'', size:a.size||0}; });
+        if(m && atts.length) m.attachments=atts.map(function(a){ return attFull({name:a.filename||'attachment', type:a.contentType||'', size:a.size||0}); });
         var img=null;
         for(var i=0;i<atts.length;i++){
           var a=atts[i];
@@ -1570,7 +1603,8 @@ function savePrefs(){
   PREFS.sig=signatureText;
   PREFS.grouping=groupByTime;
   PREFS.notifications=notificationsOn;
-  PREFS.theme=(appIdx===1)?'dark':'light';
+  PREFS.theme=['light','dark','device'][appIdx]||'light';
+  PREFS.accent=(typeof accentOptions!=='undefined'&&accentOptions&&accentOptions[accentIdx])?accentOptions[accentIdx].id:(PREFS.accent||'gold');
   PREFS.stay=stayOptions[stayIdx];
   try{localStorage.setItem('bjvfi_mail_prefs',JSON.stringify(PREFS));}catch(e){}
 }
@@ -1722,6 +1756,64 @@ function haveAttsFor(box){
     if(!hasImg) out.push(String(m.uid));
   });
   return out;
+}
+/* Row previews the server marked pv: the photo is real, but the
+   server could not make a small copy of it inside the list call (no
+   EXIF thumbnail, and too big to ride along whole). The device pulls
+   that one part through the thumb action, scales it down with the
+   same helper the OpenInbox rows use, and keeps the small copy in the
+   thumb cache, so from then on the row shows the actual photo and the
+   server is told the preview is held. A failed pull is remembered
+   only for this session: a failure is never written into the cache,
+   where it would pose as a held preview. */
+var PV_BUSY={}, PV_FAILED={};
+function fillRowPreviews(box){
+  if(!currentAccountId) return;
+  var started=0;
+  MESSAGES.forEach(function(m){
+    if(started>=6) return;
+    if(m.box!==box || m.acct!==currentAccountId || m.local || m.thumb || m.uid==null) return;
+    var key=thumbKey(m.acct, box, m.uid);
+    if(THSTORE[key] || PV_BUSY[key] || PV_FAILED[key]) return;
+    var att=null;
+    (m.attachments||[]).forEach(function(a){ if(!att && a.pv) att=a; });
+    if(!att || (!att.aid && !att.part)) return;
+    started++;
+    PV_BUSY[key]=1;
+    var body={mailbox:box, uid:m.uid};
+    if(att.aid) body.attachmentId=att.aid; else body.part=att.part;
+    api('thumb', body).then(function(d){
+      if(!d || !d.data) throw new Error('no data');
+      return downscaleThumb(d.data, d.type||att.type);
+    }).then(function(th){
+      delete PV_BUSY[key];
+      if(!th){ PV_FAILED[key]=1; return; }
+      m.thumb=th; m.thumbType='image/jpeg';
+      cacheThumb(m);
+      if(currentBox===box && currentAccountId===m.acct) render();
+    }).catch(function(){ delete PV_BUSY[key]; PV_FAILED[key]=1; });
+  });
+}
+/* A server preview that arrives as the photo itself (no EXIF copy)
+   can be megabytes of base64, too big for the on-device cache, so
+   without this the same newest rows are re-fetched on every list
+   call and the per-call preview budget never reaches older rows:
+   their tiles stay on the placeholder. The device scales those down
+   once and from then on the small copy is what is cached and shown;
+   the row box is 54px, so nothing visible is lost. */
+var THUMB_SHRINK_BUSY={};
+function shrinkOversizedThumb(m){
+  if(!m.thumb || m.thumb.length<=180000) return;
+  var key=thumbKey(m.acct, m.box, m.uid);
+  if(THUMB_SHRINK_BUSY[key] || THSTORE[key]) return;
+  THUMB_SHRINK_BUSY[key]=1;
+  downscaleThumb(m.thumb, m.thumbType).then(function(th){
+    delete THUMB_SHRINK_BUSY[key];
+    if(!th) return;
+    m.thumb=th; m.thumbType='image/jpeg';
+    cacheThumb(m);
+    if(currentBox===m.box && currentAccountId===m.acct) render();
+  });
 }
 var AVPENDING={};
 function applyAvatar(email,url){
@@ -1876,7 +1968,8 @@ function personOf(m){
 }
 function attFromList(a){
   var k=attachKind(a);
-  return {kind:k, name:a.name||'attachment', type:a.type||'', size:a.size||0, meta:attMeta(a), data:null, url:''};
+  return {kind:k, name:a.name||'attachment', type:a.type||'', size:a.size||0, meta:attMeta(a), data:null, url:'',
+    part:a.part||'', aid:a.aid||'', pv:a.pv?1:0};
 }
 function attFull(a){
   var k=attachKind(a);
@@ -1904,9 +1997,19 @@ function mapMsg(mm, box){
 function mergeBodies(fresh, box){
   var byUid={};
   MESSAGES.forEach(function(o){ if(o.box===box && !o.local) byUid[o.uid]=o; });
+  var oi=isOiAccount(currentAccountId);
   fresh.forEach(function(n){
     var o=byUid[n.uid];
-    if(o && o.body!==null){ n.body=o.body; n.bodyHtml=o.bodyHtml; n.bodyBlocks=o.bodyBlocks; n.bodyLinks=o.bodyLinks; n.prevSegs=o.prevSegs; n.attachmentsFull=o.attachmentsFull; n.toFull=o.toFull; }
+    /* An OpenInbox row is a whole conversation, not one message:
+       its cached body is the newest message's body and its thread
+       sections are the conversation as it stood when loaded. When
+       the row's time has moved (a reply landed in the thread, his
+       own included), that cache describes a conversation that has
+       since grown, and the fresh row must load again instead of
+       inheriting it, or the new message never shows. Worker rows
+       are single messages whose own bodies never change, so they
+       keep the carry. */
+    if(o && o.body!==null && !(oi && o.dateRaw!==n.dateRaw)){ n.body=o.body; n.bodyHtml=o.bodyHtml; n.bodyBlocks=o.bodyBlocks; n.bodyLinks=o.bodyLinks; n.prevSegs=o.prevSegs; n.attachmentsFull=o.attachmentsFull; n.toFull=o.toFull; }
     if(o && n.attsOmitted){ n.attachments=o.attachments; }
     if(o && o.thumb && !n.thumb){ n.thumb=o.thumb; n.thumbType=o.thumbType; }
   });
@@ -1951,6 +2054,7 @@ function loadBox(box, force){
     if(d.counts) COUNTS=d.counts;
     var fresh=(d.messages||[]).map(function(mm){ return mapMsg(mm, box); });
     fresh.forEach(cacheThumb);
+    fresh.forEach(shrinkOversizedThumb);
     mergeBodies(fresh, box);
     MESSAGES = MESSAGES.filter(function(m){ return m.box!==box || m.local; });
     if(box==='drafts'){ MESSAGES = MESSAGES.filter(function(m){ return !(m.box==='drafts'&&m.local); }); refreshDraftsKeep(fresh); }
@@ -1958,6 +2062,7 @@ function loadBox(box, force){
     LOADED[box]=true;
     LISTERR='';
     if(currentBox===box) render(); else updateCounts();
+    fillRowPreviews(box);
   }).catch(function(e){
     LISTERR=cleanErr(e);
     if(currentBox===box) render();
@@ -3429,7 +3534,16 @@ function loadMessageBody(m){
       }
       m.prevSegs=(d.prev||[]).map(function(s){ return {date:s.date||'', fromName:s.fromName||'', fromEmail:s.fromEmail||'', paras:splitParas(s.text||'')}; });
       var qSeen={};
-      m.prevSegs.forEach(function(sg){ qSeen[sg.paras.join('\n').replace(/\s+/g,' ').trim().toLowerCase()]=1; });
+      var qCovers=[];
+      function coverOf(t){
+        return String(t||'').split('\n').filter(function(l){ return !/^On .{1,220} wrote:\s*$/.test(l.trim()); })
+          .join(' ').replace(/^\s*> ?/gm,'').replace(/\s+/g,' ').trim().toLowerCase();
+      }
+      m.prevSegs.forEach(function(sg){
+        var joined=sg.paras.join('\n');
+        qSeen[joined.replace(/\s+/g,' ').trim().toLowerCase()]=1;
+        var cv=coverOf(joined); if(cv) qCovers.push(cv);
+      });
       function addQuoteSegs(segs){
         segs.forEach(function(sg){
           /* A candidate can still carry its attribution at its head
@@ -3441,10 +3555,20 @@ function loadMessageBody(m){
           var lead=leadAttribution(sg.text||'');
           var text=lead.text;
           var key=text.replace(/\s+/g,' ').trim().toLowerCase();
-          if(key && !qSeen[key]){
-            m.prevSegs.push({date:sg.date||(lead.id?lead.id.date:'')||'', fromName:sg.fromName||(lead.id?lead.id.name:'')||'', fromEmail:sg.fromEmail||(lead.id?lead.id.email:'')||'', paras:splitParas(text)});
-            qSeen[key]=1;
-          }
+          if(!key || qSeen[key]) return;
+          /* The server's segments are the conversation's real
+             messages now. A quoted copy of one of them, read out of
+             the HTML side or a body split, is the same message in
+             different clothes (wrapping and trimming differ, so the
+             exact check above can miss it): when its words are
+             covered by words already in the thread, or cover them,
+             it does not become a card of its own. Quote segments
+             stay only for earlier messages that were not loaded. */
+          var cv=coverOf(text);
+          if(cv && qCovers.some(function(rc){ return rc.indexOf(cv)>=0 || cv.indexOf(rc)>=0; })) return;
+          m.prevSegs.push({date:sg.date||(lead.id?lead.id.date:'')||'', fromName:sg.fromName||(lead.id?lead.id.name:'')||'', fromEmail:sg.fromEmail||(lead.id?lead.id.email:'')||'', paras:splitParas(text)});
+          qSeen[key]=1;
+          if(cv) qCovers.push(cv);
         });
       }
       addQuoteSegs(qSplit.prev);
@@ -3587,7 +3711,7 @@ function whenInsertsDone(){
   var ps=Object.keys(pendingInserts).map(function(k){ return pendingInserts[k]; });
   return Promise.all(ps.map(function(p){ return p.catch(function(){}); }));
 }
-var SPIN_SVG='<svg class="spin-svg" viewBox="0 0 24 24" fill="none" stroke="#FFD24D" stroke-width="2.6" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>';
+var SPIN_SVG='<svg class="spin-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>';
 function stripLoadingHtml(html){
   if(!html) return html;
   var div=document.createElement('div');
@@ -4113,7 +4237,10 @@ document.getElementById('attach-btn').addEventListener('click', function(){
   document.getElementById('file-input').click();
 });
 document.getElementById('file-input').addEventListener('change', function(){
-  var files=this.files||[];
+  /* Snapshot into a plain array first: the live FileList empties the
+     moment the input value is reset, which used to make every picked
+     file vanish before it was read. */
+  var files=Array.prototype.slice.call(this.files||[]);
   this.value='';
   if(!files.length) return;
   var jobs=[];
@@ -4178,6 +4305,23 @@ document.getElementById('send-btn').addEventListener('click', function(){
   var btn=this; btn.disabled=true;
   api('send', payload).then(function(){
     btn.disabled=false;
+    /* A reply grows its conversation by one message, and any cached
+       copy of that conversation still shows the thread as it was,
+       the reply missing. Drop the cache of the message he replied
+       from (and, for OpenInbox, of the same thread's rows in other
+       boxes, which share its uid) so the next open loads the
+       conversation whole, his reply in it. */
+    if(payload.replyOiId || payload.inReplyTo || payload.gmailThreadId){
+      var anchor=currentMsg;
+      if(anchor){
+        MESSAGES.forEach(function(x){
+          if(x.local) return;
+          if(x===anchor || (anchor.uid!=null && x.uid!=null && String(x.uid)===String(anchor.uid) && x.acct===anchor.acct)){
+            x.body=null; x.bodyHtml=null; x.bodyBlocks=null; x.bodyLinks=null; x.prevSegs=null; x.attachmentsFull=null; x.oiId=null;
+          }
+        });
+      }
+    }
     if(editingDraftLocalId) removeLocalDraft(editingDraftLocalId);
     if(editingServerUid){
       var uid=editingServerUid;
@@ -4202,11 +4346,31 @@ document.getElementById('set-stay').addEventListener('click', function(){
   savePrefs();
   toast('Stay signed in: '+stayOptions[stayIdx]);
 });
-var appearanceOptions=['Light','Dark'];
-var appIdx = PREFS.theme==='dark'?1:0;
+var appearanceOptions=['Light','Dark','Follow device'];
+var appIdx = PREFS.theme==='dark'?1:(PREFS.theme==='device'?2:0);
+var accentOptions=[
+  {id:'gold',name:'Gold'},
+  {id:'blue',name:'Blue'},
+  {id:'green',name:'Green'},
+  {id:'purple',name:'Purple'},
+  {id:'red',name:'Red'},
+  {id:'pink',name:'Pink'}
+];
+var accentIdx=0;
+for(var ai=0;ai<accentOptions.length;ai++){ if(accentOptions[ai].id===PREFS.accent) accentIdx=ai; }
+function effectiveTheme(){
+  if(appearanceOptions[appIdx]==='Follow device'){
+    return (window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
+  }
+  return appearanceOptions[appIdx]==='Dark'?'dark':'light';
+}
 function applyAppearance(){
-  document.documentElement.setAttribute('data-theme', appearanceOptions[appIdx]==='Dark' ? 'dark' : 'light');
+  document.documentElement.setAttribute('data-theme', effectiveTheme());
   document.getElementById('appearance-val').textContent=appearanceOptions[appIdx];
+}
+function applyAccent(){
+  document.documentElement.setAttribute('data-accent', accentOptions[accentIdx].id);
+  document.getElementById('accent-val').textContent=accentOptions[accentIdx].name;
 }
 document.getElementById('set-appearance').addEventListener('click', function(){
   appIdx=(appIdx+1)%appearanceOptions.length;
@@ -4214,6 +4378,18 @@ document.getElementById('set-appearance').addEventListener('click', function(){
   savePrefs();
   toast('Appearance: '+appearanceOptions[appIdx]);
 });
+document.getElementById('set-accent').addEventListener('click', function(){
+  accentIdx=(accentIdx+1)%accentOptions.length;
+  applyAccent();
+  savePrefs();
+  toast('Accent: '+accentOptions[accentIdx].name);
+});
+if(window.matchMedia){
+  var schemeWatch=matchMedia('(prefers-color-scheme: dark)');
+  var onSchemeChange=function(){ if(appearanceOptions[appIdx]==='Follow device') applyAppearance(); };
+  if(schemeWatch.addEventListener) schemeWatch.addEventListener('change', onSchemeChange);
+  else if(schemeWatch.addListener) schemeWatch.addListener(onSchemeChange);
+}
 /* Change password, in Settings under Account. What the row does follows
    the account type, honestly. For a mails.bjvfi.com account it is a real
    change on the mail system: current password plus new password through
@@ -4386,6 +4562,7 @@ buildAccounts();
     return;
   }
   applyAppearance();
+  applyAccent();
   document.getElementById('stay-val').textContent=stayOptions[stayIdx];
   document.getElementById('sig-text').value=signatureText;
   document.getElementById('sig-val').textContent=signatureText?signatureText.split('\n')[0].slice(0,22):'None';
@@ -4456,12 +4633,22 @@ buildAccounts();
   function alertNewMail(id, n){
     toast(n === 1 ? 'New mail in ' + id : n + ' new emails in ' + id);
     if(window.Notification && Notification.permission === 'granted'){
-      try{
-        new Notification('New mail', {
-          body: n === 1 ? '1 new email in ' + id : n + ' new emails in ' + id,
-          tag: 'bjvfi-mail-' + id
-        });
-      }catch(e){}
+      var opts = {
+        body: n === 1 ? '1 new email in ' + id : n + ' new emails in ' + id,
+        tag: 'bjvfi-mail-' + id
+      };
+      /* The registration's showNotification is the path that works in
+         the Home Screen app (and is the only one Android allows); the
+         bare Notification constructor throws in exactly the places
+         these alerts matter most, so it is only the fallback now. */
+      if('serviceWorker' in navigator && navigator.serviceWorker.ready){
+        navigator.serviceWorker.ready.then(function(reg){
+          if(reg && reg.showNotification) return reg.showNotification('New mail', opts);
+          throw new Error('no registration');
+        }).catch(function(){ try{ new Notification('New mail', opts); }catch(e){} });
+      } else {
+        try{ new Notification('New mail', opts); }catch(e){}
+      }
     }
   }
   function inboxMsgs(id){
@@ -4550,35 +4737,79 @@ buildAccounts();
     return '';
   }
   var pushBusy = false;
+  /* A subscription only answers to the VAPID key it was made with, and
+     the OpenInbox deploy used to mint a fresh key pair on every deploy,
+     so an existing subscription could silently be keyed to a key the
+     server no longer holds: the push service then refuses every send
+     and nothing ever arrives, with no error anywhere he can see. The
+     old pushSync made this permanent: it reused whatever subscription
+     the browser already held and never compared keys. pushSync now
+     always reads the server's current key first and replaces a
+     subscription whose key differs, the same discipline watchSync
+     applies to the Worker watch key, so a rotation heals itself on the
+     next app open. The key the live subscription was made with is kept
+     in bjvfi_mail_push_key (and read off the subscription's own
+     options where the browser exposes them). */
+  function pushKeyOf(sub){
+    try{
+      var k = sub && sub.options && sub.options.applicationServerKey;
+      if(k){
+        var bytes = new Uint8Array(k), s = '';
+        for(var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+        return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+    }catch(e){}
+    try{ return localStorage.getItem('bjvfi_mail_push_key') || ''; }catch(e){ return ''; }
+  }
   function pushSync(){
     if(!notificationsOn || pushBusy) return;
     if(!('PushManager' in window) || !('serviceWorker' in navigator)) return;
     if(window.Notification && Notification.permission !== 'granted') return;
     if(!hasOiAccount()) return;
+    var em = oiPushEmail();
+    if(!em) return;
     pushBusy = true;
+    var regRef = null;
     navigator.serviceWorker.register('sw.js').catch(function(){ return null; })
     .then(function(){ return navigator.serviceWorker.ready; })
     .then(function(reg){
-      return reg.pushManager.getSubscription().then(function(sub){
-        if(sub) return sub;
-        var em0=oiPushEmail();
-        if(!em0) return null;
-        return oiFetch(em0,'/push/key').then(function(d){
-          if(!d || !d.publicKey) return null;
-          return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(d.publicKey) });
-        });
+      regRef = reg;
+      if(!reg) return null;
+      return oiFetch(em, '/push/key');
+    })
+    .then(function(d){
+      if(!d || !d.publicKey || !regRef) return null;
+      var serverKey = d.publicKey;
+      return regRef.pushManager.getSubscription().then(function(sub){
+        if(sub && pushKeyOf(sub) === serverKey) return { sub: sub, fresh: false, key: serverKey };
+        var replace = function(){
+          return regRef.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(serverKey) })
+            .then(function(s2){ return { sub: s2, fresh: true, key: serverKey }; });
+        };
+        if(!sub) return replace();
+        /* The server key rotated under this subscription (or this build
+           did not make it): retire the old endpoint on the server and
+           in the browser, then subscribe under the current key. */
+        var oldEp = sub.endpoint;
+        return oiFetch(em, '/push/unsubscribe', { method: 'POST', body: { endpoint: oldEp } }).catch(function(){})
+          .then(function(){ return sub.unsubscribe().catch(function(){ return false; }); })
+          .then(replace);
       });
     })
-    .then(function(sub){
+    .then(function(held){
       pushBusy = false;
-      if(!sub) return;
-      var em=oiPushEmail();
-      if(!em || !SESSIONS[em]) return;
-      var ep = sub.endpoint, sent = '';
-      try{ sent = localStorage.getItem('bjvfi_mail_push_ep') || ''; }catch(e){}
-      if(sent === ep) return;
-      return oiFetch(em,'/push/subscribe', { method: 'POST', body: sub.toJSON() }).then(function(){
-        try{ localStorage.setItem('bjvfi_mail_push_ep', ep); }catch(e){}
+      if(!held || !held.sub) return;
+      var ep = held.sub.endpoint, sentEp = '', sentKey = '';
+      try{
+        sentEp = localStorage.getItem('bjvfi_mail_push_ep') || '';
+        sentKey = localStorage.getItem('bjvfi_mail_push_key') || '';
+      }catch(e){}
+      if(!held.fresh && sentEp === ep && sentKey === held.key) return;
+      return oiFetch(em, '/push/subscribe', { method: 'POST', body: held.sub.toJSON() }).then(function(){
+        try{
+          localStorage.setItem('bjvfi_mail_push_ep', ep);
+          localStorage.setItem('bjvfi_mail_push_key', held.key);
+        }catch(e){}
       }).catch(function(){});
     })
     .catch(function(){ pushBusy = false; });
@@ -4592,7 +4823,7 @@ buildAccounts();
       var ep = sub.endpoint;
       var em=oiPushEmail();
       if(em && SESSIONS[em]) oiFetch(em,'/push/unsubscribe', { method: 'POST', body: { endpoint: ep } }).catch(function(){});
-      try{ localStorage.removeItem('bjvfi_mail_push_ep'); }catch(e){}
+      try{ localStorage.removeItem('bjvfi_mail_push_ep'); localStorage.removeItem('bjvfi_mail_push_key'); }catch(e){}
       return sub.unsubscribe();
     }).catch(function(){});
   }
@@ -4769,6 +5000,10 @@ buildAccounts();
     if(!v) return;
     var s = notifState();
     v.textContent = s === 'on' ? 'On' : (s === 'off' ? 'Off' : 'Not available here');
+    /* Opening Settings is also a healing moment: if notifications are
+       on, re-run the OpenInbox push sync so a subscription left stale
+       by a server key rotation is replaced here, not just at boot. */
+    if(s === 'on') pushSync();
     refreshWatchState();
   }
   var notifRow = document.getElementById('set-notifications');
