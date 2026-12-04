@@ -521,6 +521,19 @@ html[data-theme="light"] .scrim{background:rgba(20,22,26,.16)}
 .th-atts{font-size:13px;color:var(--ink2);border-top:0;padding-top:10px;margin-top:4px;overflow-wrap:break-word}
 #r-body a{color:#0b57d0;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
 html[data-theme="dark"] .thread-body a,html[data-theme="dark"] #r-body a{color:#7ab8ff}
+/* The open message sits in the same inner container as an expanded
+   earlier message: the thread cards' exact fill, radius and padding,
+   so every email that opens reads as contained in the same way,
+   instead of spread over the reader card. */
+.reader-main{background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;border-radius:20px;box-shadow:var(--shadow);overflow:hidden;margin-top:14px;padding-top:0}
+#r-body{padding:14px 16px}
+/* Structure kept from the sender's HTML, in our typography:
+   headings visibly headings, list items on their own lines. */
+.reader-body .r-head{font-weight:800;line-height:1.35;color:var(--ink)}
+.reader-body .r-head-1{font-size:21px}
+.reader-body .r-head-2{font-size:18.5px}
+.reader-body .r-head-3{font-size:16.5px}
+.reader-body .r-li{padding-left:19px;text-indent:-15px}
 .profile-card{background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;border-radius:var(--radius);box-shadow:var(--shadow);padding:28px 22px;text-align:center}
 .profile-ava{width:84px;height:84px;font-size:34px;margin:0 auto;border:0;box-shadow:none;outline:none}
 .profile-name{font-size:23px;font-weight:700;letter-spacing:-.02em;margin:16px 0 2px;overflow-wrap:break-word}
@@ -876,12 +889,12 @@ function api(action,body,token){
     .then(function(d){
       if(d && d.junk && d.spam===undefined) d.spam=d.junk;
       if(d && d.counts && d.counts.junk && d.counts.spam===undefined) d.counts.spam=d.counts.junk;
-      if(d&&d.error){var e=new Error(d.error); e.needAppPassword=d.needAppPassword; e.appPassword=d.appPassword; throw e;} return d;});
+      if(d&&d.error){var e=new Error(d.error); e.needAppPassword=d.needAppPassword; e.appPassword=d.appPassword; e.code=d.code; throw e;} return d;});
 }
 function imapLogin(email,pass){
   return fetch(API+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,password:pass})})
     .then(function(r){return r.json();})
-    .then(function(d){if(d&&d.error){var e=new Error(d.error); e.needAppPassword=d.needAppPassword; e.appPassword=d.appPassword; throw e;} return d;});
+    .then(function(d){if(d&&d.error){var e=new Error(d.error); e.needAppPassword=d.needAppPassword; e.appPassword=d.appPassword; e.code=d.code; throw e;} return d;});
 }
 function apiLogin(email,pass){
   email=String(email||'').trim();
@@ -916,6 +929,22 @@ function apiLogin(email,pass){
 function cleanErr(e){
   if(!e) return 'Something went wrong. Try again.';
   var m=String(e.message||e||'');
+  /* A Google session granted before a newer permission was added to
+     the sign in flow fails the actions that need it (permanent delete,
+     the spam sender filter). The Worker maps that to the
+     needs_reconsent code and its own sentence; the raw-text match here
+     is the second line of defense, so Google's scope wording can never
+     be what the screen shows. */
+  if(e.code==='needs_reconsent'){
+    /* The Worker only attaches this code to sentences it wrote itself
+       (the general one, or the action's own, like the Trash one), and
+       clean server sentences pass through untouched as everywhere else
+       in this function. Anything still carrying Google's wording gets
+       the general sentence instead. */
+    if(!m || /^Gmail: /.test(m) || /insufficient/i.test(m)) return 'This Google account needs a fresh sign-in to allow that. Sign in with Google again, then try again.';
+    return m;
+  }
+  if(/insufficient authentication scopes|insufficientPermissions/i.test(m)) return 'This Google account needs a fresh sign-in to allow that. Sign in with Google again, then try again.';
   var net=/stream was cancelled|load failed|failed to fetch|networkerror|network request failed|aborterror|aborted|timed out|timeout|socket|connection closed|connection reset|econnreset|econnrefused|unreachable|dns/i.test(m);
   if(e.needAppPassword){
     if(net) return 'The mail server could not be reached for that address. Check the address, then try again.';
@@ -1327,6 +1356,7 @@ var expireCb = null;
 function showUndo(msg, fn, onExpire){
   var t=document.getElementById('undo-toast');
   document.getElementById('undo-msg').textContent=msg;
+  document.getElementById('undo-btn').textContent='Undo';
   undoCb=fn||null; expireCb=onExpire||null;
   t.hidden=false;
   void t.offsetWidth;
@@ -1346,6 +1376,29 @@ function hideUndo(){
 document.getElementById('undo-btn').addEventListener('click', function(){
   var f=undoCb; hideUndo(); if(f) f();
 });
+
+/* Action failures land here. Most get the plain toast in the app's
+   voice (cleanErr). A Google account whose stored permission predates
+   a scope the action needs gets the sentence plus a way out instead of
+   a dead end: the same bar, its button reading Sign in, which starts
+   the Google sign in again. A pending delete is committed first, so
+   showing this bar never swallows a delete that was already decided. */
+function isReconsentErr(e){
+  if(!e) return false;
+  if(e.code==='needs_reconsent') return true;
+  return /insufficient authentication scopes|insufficientPermissions/i.test(String(e.message||e||''));
+}
+function reconsentBar(){
+  if(pendingDel) commitPendingDel();
+  showUndo('This Google account needs a fresh sign-in to allow that.', function(){
+    window.location.href=API+'/auth/google/start';
+  });
+  document.getElementById('undo-btn').textContent='Sign in';
+}
+function errToast(e){
+  if(isReconsentErr(e)){ reconsentBar(); return; }
+  toast(cleanErr(e));
+}
 
 /* ---------- sender pictures: Gravatar, then Clearbit, then BIMI ---------- */
 var AVSTORE={emails:{},domains:{}};
@@ -1854,7 +1907,7 @@ function commitPendingDel(){
     else { chain=chain.then(function(){ return api('delete',{mailbox:m.box, uid:m.uid}); }); }
   });
   chain.then(function(){ loadCounts().catch(function(){}); })
-    .catch(function(err){ toast(err.message); });
+    .catch(function(err){ errToast(err); });
 }
 function deleteWithUndo(msgs){
   if(!msgs||!msgs.length) return;
@@ -2253,7 +2306,7 @@ function emptyTrash(){
     loadCounts().catch(function(){});
   }
   function fail(e){
-    toast(cleanErr(e)); LOADED['trash']=false; loadBox('trash', true);
+    errToast(e); LOADED['trash']=false; loadBox('trash', true);
   }
   if(isOiEmail(currentAccountId)){
     var targets=MESSAGES.filter(function(m){ return m.box==='trash' && msgAcct(m)===currentAccountId && !m.local; });
@@ -2296,26 +2349,57 @@ function cleanBodyText(text){
 function splitPlainQuote(text){
   var lines=String(text||'').replace(/\r\n/g,'\n').split('\n');
   var onRe=/^On .{1,220} wrote:\s*$/;
-  var cut=-1;
+  function isQ(l){ return /^\s*>/.test(l); }
+  /* A quoted tail is genuine reply history only when it runs to the
+     end of the message: every non-blank line after the attribution
+     is quoted, except a trailing signature block (a "--" separator
+     line and the few lines after it), which belongs to the newest
+     message and stays in its body. Anything else after the quotes
+     (the sender's own closing, another excerpt, the next part of a
+     story) means the quote sits inside one message, and that message
+     stays whole: a doubtful boundary never cuts. */
+  function tailCheck(i){
+    var sigAt=-1;
+    for(var j=i+1;j<lines.length;j++){
+      var l=lines[j];
+      if(!l.trim()) continue;
+      if(sigAt>=0) continue;
+      if(isQ(l)) continue;
+      if(/^\s*--\s*$/.test(l)){ sigAt=j; continue; }
+      return -2;
+    }
+    if(sigAt>=0 && lines.length-sigAt>9) return -2;
+    return sigAt;
+  }
+  var cut=-1, sigAt=-1;
   for(var i=0;i<lines.length;i++){
     if(!onRe.test(lines[i].trim())) continue;
     var hasQ=false;
     for(var j=i+1;j<lines.length;j++){
-      if(/^\s*>/.test(lines[j])){ hasQ=true; break; }
+      if(isQ(lines[j])){ hasQ=true; break; }
       if(lines[j].trim()) break;
     }
-    if(hasQ){ cut=i; break; }
+    if(!hasQ) continue;
+    var t=tailCheck(i);
+    if(t===-2) continue;
+    cut=i; sigAt=t; break;
   }
   if(cut<0) return {main:String(text||''), prev:[]};
   var dateRe=/((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+)?(?:\d{4}-\d{2}-\d{2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{4})(?:,?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|am|pm)?)?/;
   function segDate(line){ var m=String(line||'').match(dateRe); return m?m[0].replace(/\s+/g,' ').replace(/\s+at\s+/i,' ').trim():''; }
-  var main=lines.slice(0,cut).join('\n').replace(/\n{3,}/g,'\n\n').trim();
-  var quoted=lines.slice(cut+1).map(function(l){ return l.replace(/^\s*> ?/,''); });
+  var mainLines=lines.slice(0,cut);
+  if(sigAt>=0) mainLines=mainLines.concat(lines.slice(sigAt));
+  var main=mainLines.join('\n').replace(/\n{3,}/g,'\n\n').trim();
+  var qEnd=(sigAt>=0)?sigAt:lines.length;
+  var quoted=lines.slice(cut+1,qEnd).map(function(l){ return l.replace(/^\s*> ?/,''); });
   var segs=[]; var cur={date:segDate(lines[cut]), lines:[]};
-  quoted.forEach(function(l){
+  quoted.forEach(function(l, idx){
     if(onRe.test(l.trim())){
       segs.push(cur);
       cur={date:segDate(l), lines:[]};
+      /* The next message in the chain sits one quote level deeper;
+         that level comes off its lines too, so its text reads clean. */
+      for(var k=idx+1;k<quoted.length;k++) quoted[k]=quoted[k].replace(/^\s*> ?/,'');
       return;
     }
     cur.lines.push(l);
@@ -2327,22 +2411,29 @@ function splitPlainQuote(text){
   return {main:main, prev:prev};
 }
 function stripHtml(html){
-  var d=document.createElement('div');
-  d.innerHTML=String(html||'');
-  return (d.textContent||'').replace(/\n{3,}/g,'\n\n').trim();
+  return htmlToText(html, false).text;
 }
-/* ---------- inline images in the text view ----------
-   Text is how bodies read (his word), but a photo inside an email is
-   content, not markup: where the message's HTML form carries inline
-   images, the text view keeps them as images, in place, sitting
+/* ---------- HTML mail read as text, with its structure kept ----------
+   A sender's HTML is never rendered (no slabs, no sender colors,
+   our background and our colors only), but the words keep the shape
+   they were written in: block boundaries become paragraph breaks,
+   headings stay visibly headings, list items stay list items on
+   their own lines, and a button stands on its own line as a link.
+   One walker serves both readers of the HTML: token mode (the
+   reader body, where inline images and styled links ride through
+   as tokens and headings carry a level token) and plain mode
+   (stripHtml: the same structure as pure text, for quote reading
+   and emptiness checks). A photo inside an email is content, not
+   markup: in token mode it is kept as an image, in place, sitting
    cleanly on the card at full width at most (the settled
-   .inline-photo treatment), with none of the sender's backgrounds
-   or boxes around them. One-pixel trackers are not content and are
-   skipped. An image's source is used as returned: a data or hosted
-   address directly, a cid reference resolved against the content
-   the get response returned with the message (see resolveInlineSrc). */
+   .inline-photo treatment). One-pixel trackers are not content and
+   are skipped. An image's source is used as returned: a data or
+   hosted address directly, a cid reference resolved against the
+   content the get response returned with the message (see
+   resolveInlineSrc). */
 var IMG_TOKEN_RE=/\u0001IMG(\d+)\u0001/;
 var LINK_TOKEN_RE=/\u0001LINK(\d+)\u0001/;
+var HEAD_TOKEN_RE=/^\u0001H(\d)\u0001/;
 function imgInfo(im){
   var w=im.getAttribute('width'), h=im.getAttribute('height');
   if(w==='0'||w==='1'||h==='0'||h==='1') return null;
@@ -2350,39 +2441,88 @@ function imgInfo(im){
   if(!src) return null;
   return {src:src, alt:im.getAttribute('alt')||''};
 }
-function htmlWithImageTokens(html){
+var BLOCK_TAGS={ADDRESS:1,ARTICLE:1,ASIDE:1,BLOCKQUOTE:1,CAPTION:1,DD:1,DETAILS:1,DIV:1,DL:1,DT:1,FIELDSET:1,FIGCAPTION:1,FIGURE:1,FOOTER:1,FORM:1,H1:1,H2:1,H3:1,H4:1,H5:1,H6:1,HEADER:1,HR:1,LI:1,MAIN:1,NAV:1,OL:1,P:1,PRE:1,SECTION:1,SUMMARY:1,TABLE:1,TBODY:1,TFOOT:1,THEAD:1,TR:1,UL:1};
+var SKIP_TAGS={SCRIPT:1,STYLE:1,NOSCRIPT:1,TEMPLATE:1,HEAD:1,SVG:1};
+function htmlToText(html, tokenMode){
   var d=document.createElement('div');
   d.innerHTML=String(html||'');
   var imgs=[], links=[];
-  /* Anchors wrapped around an image are unwrapped first, so the
-     image survives as an image and no link token swallows it. */
-  var anchors=d.querySelectorAll('a');
-  for(var i=0;i<anchors.length;i++){
-    if(anchors[i].querySelector('img')) anchors[i].replaceWith.apply(anchors[i], Array.prototype.slice.call(anchors[i].childNodes));
+  if(tokenMode){
+    /* Anchors wrapped around an image are unwrapped first, so the
+       image survives as an image and no link token swallows it. */
+    var anchors0=d.querySelectorAll('a');
+    for(var u=0;u<anchors0.length;u++){
+      if(anchors0[u].querySelector('img')) anchors0[u].replaceWith.apply(anchors0[u], Array.prototype.slice.call(anchors0[u].childNodes));
+    }
   }
-  var nodes=d.querySelectorAll('img');
-  for(var j=0;j<nodes.length;j++){
-    var info=imgInfo(nodes[j]);
-    if(!info){ nodes[j].remove(); continue; }
-    var mark=document.createTextNode('\n\n\u0001IMG'+imgs.length+'\u0001\n\n');
-    imgs.push(info);
-    nodes[j].replaceWith(mark);
+  var paras=[], cur='';
+  var listStack=[];
+  function flush(){
+    var t=cur.replace(/[ \t]+/g,' ').replace(/ ?\n ?/g,'\n').trim();
+    if(t) paras.push(t);
+    cur='';
   }
-  /* A styled link in the HTML stays a link in the text view: its
-     words and its address are carried through a token, and the
-     renderer puts back a real, blue, tappable anchor with the
-     sender's own words on it. */
-  anchors=d.querySelectorAll('a');
-  for(var k=0;k<anchors.length;k++){
-    var a=anchors[k];
-    var href=a.getAttribute('href')||'';
-    var words=(a.textContent||'').replace(/\s+/g,' ').trim();
-    if(!/^(https?:|mailto:)/i.test(href)||!words){ continue; }
-    var lt=document.createTextNode('\u0001LINK'+links.length+'\u0001');
-    links.push({href:href, text:words});
-    a.replaceWith(lt);
+  function walk(node){
+    for(var i=0;i<node.childNodes.length;i++){
+      var n=node.childNodes[i];
+      if(n.nodeType===3){ cur+=n.nodeValue.replace(/\s+/g,' '); continue; }
+      if(n.nodeType!==1) continue;
+      var tag=n.tagName;
+      if(SKIP_TAGS[tag]) continue;
+      if(tag==='BR'){ cur+='\n'; continue; }
+      if(tag==='IMG'){
+        if(tokenMode){
+          var info=imgInfo(n);
+          if(info){ flush(); paras.push('\u0001IMG'+imgs.length+'\u0001'); imgs.push(info); }
+        }
+        continue;
+      }
+      if(tag==='A' && tokenMode){
+        var href=n.getAttribute('href')||'';
+        var words=(n.textContent||'').replace(/\s+/g,' ').trim();
+        if(/^(https?:|mailto:)/i.test(href)&&words){
+          /* A styled link stays a link in the text view: its words
+             and its address ride through a token, and the renderer
+             puts back a real, blue, tappable anchor with the
+             sender's own words on it. A button stands on its own
+             line, the way it was written. */
+          var btnLike=/btn|button/i.test(n.getAttribute('class')||'')||/background/i.test(n.getAttribute('style')||'');
+          if(btnLike) flush();
+          cur+='\u0001LINK'+links.length+'\u0001';
+          links.push({href:href, text:words});
+          if(btnLike) flush();
+          continue;
+        }
+        walk(n); continue;
+      }
+      if(tag==='TD'||tag==='TH'){ walk(n); cur+=' '; continue; }
+      if(BLOCK_TAGS[tag]){
+        flush();
+        if(tag==='LI'){
+          var top=listStack[listStack.length-1];
+          var marker='• ';
+          if(top&&top.tag==='OL'){ top.n++; marker=top.n+'. '; }
+          cur+=marker;
+          walk(n);
+          flush();
+          continue;
+        }
+        if(tag==='OL'||tag==='UL'){ listStack.push({tag:tag, n:0}); walk(n); listStack.pop(); flush(); continue; }
+        var hl=(tag==='H1')?1:(tag==='H2')?2:(tag.charAt(0)==='H')?3:0;
+        if(hl&&tokenMode) cur+='\u0001H'+hl+'\u0001';
+        walk(n);
+        flush();
+        continue;
+      }
+      walk(n);
+    }
   }
-  return {text:(d.textContent||'').replace(/\n{3,}/g,'\n\n').trim(), imgs:imgs, links:links};
+  walk(d);
+  flush();
+  return {text:paras.join('\n\n').replace(/\n{3,}/g,'\n\n').trim(), imgs:imgs, links:links};
+}
+function htmlWithImageTokens(html){
+  return htmlToText(html, true);
 }
 function inlineImagesOf(html){
   var d=document.createElement('div');
@@ -2398,7 +2538,7 @@ function inlineImagesOf(html){
    same paragraphs with the images interleaved in place; link tokens
    ride inside the block text and the renderer expands them). */
 function linkTokenText(seg, links){
-  return seg.replace(/\u0001LINK(\d+)\u0001/g, function(_, n){
+  return seg.replace(/\u0001H\d\u0001/g,'').replace(/\u0001LINK(\d+)\u0001/g, function(_, n){
     var l=links[parseInt(n,10)];
     return l?l.text:'';
   });
@@ -2407,6 +2547,8 @@ function parasAndBlocks(text, imgs, links){
   links=links||[];
   var body=[], blocks=[];
   splitParas(text).forEach(function(par){
+    var head=0, hm=par.match(HEAD_TOKEN_RE);
+    if(hm){ head=parseInt(hm[1],10); par=par.slice(hm[0].length); }
     var parts=par.split(IMG_TOKEN_RE);
     for(var i=0;i<parts.length;i++){
       if(i%2===1){
@@ -2414,7 +2556,13 @@ function parasAndBlocks(text, imgs, links){
         if(im) blocks.push({img:im});
       } else {
         var t=parts[i].trim();
-        if(t){ body.push(linkTokenText(t, links)); blocks.push({text:t}); }
+        if(t){
+          body.push(linkTokenText(t, links));
+          var b={text:t};
+          if(head) b.h=head;
+          if(/^(•|\d+\.)\s/.test(t)) b.li=1;
+          blocks.push(b);
+        }
       }
     }
   });
@@ -2449,7 +2597,10 @@ function blocksHtml(blocks, m, links){
   var used={}, bh='';
   if(!links) links=m.bodyLinks||[];
   blocks.forEach(function(b){
-    if(b.text){ bh+='<p>'+renderBlockText(b.text, links)+'</p>'; }
+    if(b.text){
+      var cls=b.h?(' class="r-head r-head-'+b.h+'"'):(b.li?' class="r-li"':'');
+      bh+='<p'+cls+'>'+renderBlockText(b.text, links)+'</p>';
+    }
     else if(b.img){
       var src=resolveInlineSrc(b.img, m, used);
       if(src) bh+='<img class="inline-photo" src="'+escAttr(src)+'" alt="'+escAttr(b.img.alt||'')+'" loading="lazy">';
@@ -2468,10 +2619,31 @@ function blocksHtml(blocks, m, links){
 function splitHtmlQuoteClient(html){
   html=String(html||'');
   if(!html) return {main:'', quote:''};
+  function textOf(s){ return s.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim(); }
   var gq=html.search(/<div[^>]*class="[^"]*gmail_quote[^"]*"/i);
-  var bq=html.search(/<blockquote[\s>]/i);
-  var cut=gq>=0?gq:bq;
-  if(cut>0) return {main:html.slice(0,cut), quote:html.slice(cut)};
+  if(gq>0){
+    /* A Gmail forward wears the same gmail_quote wrapper as a reply,
+       but the forwarded message is part of THIS message: when the
+       wrapped text opens with the forwarded-message header, there
+       is no quote boundary here at all. */
+    var head=textOf(html.slice(gq, gq+2000)).slice(0,300);
+    if(!/^-*\s*Forwarded message/i.test(head)) return {main:html.slice(0,gq), quote:html.slice(gq)};
+    return {main:html, quote:''};
+  }
+  if(gq===0) return {main:html, quote:''};
+  /* A bare blockquote is a design element in most mail that has one
+     (pull quotes, callouts), not reply history. It marks the quote
+     boundary only when it is a real quote container: a type="cite"
+     blockquote, or one an attribution line ("... wrote:") directly
+     introduces. Anything less certain leaves the message whole. */
+  var bqRe=/<blockquote[^>]*>/gi, bm;
+  while((bm=bqRe.exec(html))!==null){
+    var cite=/type\s*=\s*["']?cite/i.test(bm[0]);
+    var before=textOf(html.slice(Math.max(0,bm.index-400), bm.index));
+    if((cite||/wrote:\s*$/.test(before)) && bm.index>0){
+      return {main:html.slice(0,bm.index), quote:html.slice(bm.index)};
+    }
+  }
   return {main:html, quote:''};
 }
 /* ---------- links: a link is a real link with a name on it ----------
@@ -2741,10 +2913,14 @@ function openMessage(id, resolved){
       m.bodyLinks=null;
       m.attachmentsFull=(d.attachments||[]).map(attFull);
       var hq=splitHtmlQuoteClient(d.html||'');
-      var quoteHtml=hq.quote||d.quoteHtml||'';
+      /* When the server already split the history out (its html
+         arrives quote-free and quoteHtml carries the history), its
+         split is the one that counts; the client-side boundary hunt
+         is only for mail whose quotes still ride inside its html. */
+      var quoteHtml=d.quoteHtml||hq.quote||'';
       function tokenFree(segs, links){
         return segs.map(function(sg){
-          var t=String(sg.text||'').replace(/\u0001IMG\d+\u0001/g,'');
+          var t=String(sg.text||'').replace(/\u0001IMG\d+\u0001/g,'').replace(/\u0001H\d\u0001/g,'');
           return {date:sg.date, text:linkTokenText(t, links||[])};
         });
       }
@@ -2784,11 +2960,31 @@ function openMessage(id, resolved){
         });
       }
       addQuoteSegs(qSplit.prev);
-      if(quoteHtml){
+      /* The HTML-side reading of the history is a fallback for when
+         the text body carried none. When the text split already
+         found the chain, the HTML side holds the same words in
+         different clothes, and adding them again showed the whole
+         chain twice behind the divider. */
+      if(quoteHtml && !qSplit.prev.length){
         var qTxt=splitPlainQuote(stripHtml(quoteHtml));
         var qSegs=[];
         if(qTxt.main && qTxt.main.trim()) qSegs.push({date:'', text:qTxt.main});
-        addQuoteSegs(qSegs.concat(qTxt.prev));
+        qSegs=qSegs.concat(qTxt.prev);
+        /* The same history can also arrive as both the server's own
+           segments and this one combined reading of it (the HTML
+           flattens a chain into a single block). If that block says
+           nothing the server segments do not already say together,
+           it is the same history repackaged: drop it. */
+        function coverText(t){
+          return String(t||'').split('\n').filter(function(l){ return !/^On .{1,220} wrote:\s*$/.test(l.trim()); })
+            .join(' ').replace(/^\s*> ?/gm,'').replace(/\s+/g,' ').trim().toLowerCase();
+        }
+        var haveCover=m.prevSegs.map(function(s){ return coverText(s.paras.join('\n')); }).filter(function(s){ return !!s; }).join(' ');
+        if(qSegs.length===1 && haveCover){
+          var onlyCover=coverText(qSegs[0].text);
+          if(onlyCover && (haveCover.indexOf(onlyCover)>=0 || onlyCover.indexOf(haveCover)>=0)) qSegs=[];
+        }
+        addQuoteSegs(qSegs);
       }
       m.oiId=d.oiId||null;
       m.messageId=d.messageId||'';
@@ -2796,7 +2992,7 @@ function openMessage(id, resolved){
       m.gmailThreadId=d.threadId||'';
       if(currentMsg===m) fillReader(m);
       settleRead(m);
-    }).catch(function(e){ toast(e.message); });
+    }).catch(function(e){ errToast(e); });
   } else {
     settleRead(m);
   }
@@ -2843,7 +3039,7 @@ function moveCurrent(box, label){
   if(!m.local){
     api('move',{mailbox:from, uid:m.uid, to:box, fromEmail:(m.email||'')})
       .then(function(){ loadCounts().catch(function(){}); loadBox(box, true); })
-      .catch(function(e){ toast(e.message); });
+      .catch(function(e){ errToast(e); });
   }
 }
 function deleteCurrent(){
@@ -2952,7 +3148,7 @@ function openDraft(m){
     if(!m.body.length && d.html) m.body=splitParas(stripHtml(d.html));
     m.attachmentsFull=(d.attachments||[]).map(attFull);
     open();
-  }).catch(function(e){ toast(e.message); });
+  }).catch(function(e){ errToast(e); });
 }
 function composeValues(){
   var hasPhoto = !!editorEl.querySelector('img.inline-photo');
@@ -3475,7 +3671,7 @@ document.getElementById('send-btn').addEventListener('click', function(){
     refreshDraftsInMemory();
     show('list'); setBox('sent'); loadBox('sent', true);
     toast('Message sent to '+v.to);
-  }).catch(function(e){ btn.disabled=false; toast(e.message); });
+  }).catch(function(e){ btn.disabled=false; errToast(e); });
 });
 
 /* settings controls, the preview's feature set, persisted */
