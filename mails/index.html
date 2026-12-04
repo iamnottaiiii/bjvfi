@@ -273,6 +273,18 @@
   .inline-photo-loading{display:flex;align-items:center;justify-content:center;width:120px;height:88px;border-radius:14px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);margin:8px 0}
   .inline-photo-loading .spin-svg{width:26px;height:26px}
   .reader-body img.inline-photo{max-width:100%;height:auto;border-radius:14px;display:block;margin:10px 0}
+  /* download tiles: a file the display cannot show (a type with no
+     viewer, a photo past the display caps, an inline photo the browser
+     cannot render) is a download, never a dead tile */
+  .dl-tile{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border-radius:14px;padding:12px 14px;margin:10px 0;color:var(--ink);box-shadow:var(--shadow)}
+  .dl-tile .dl-ic{flex:0 0 34px;display:flex;align-items:center;justify-content:center}
+  .dl-tile .dl-tx{flex:1;min-width:0;display:block}
+  .dl-tile .fn{font-size:14px;font-weight:700;line-height:1.3;word-break:break-all;display:block}
+  .dl-tile .fm{font-size:12.5px;color:var(--ink2);margin-top:1px;display:block}
+  .dl-note{display:flex;align-items:center;gap:12px;background:var(--glass);border-radius:14px;padding:12px 14px;margin:10px 0;color:var(--ink)}
+  .dl-note .fn{font-size:14px;font-weight:700;line-height:1.3;word-break:break-all;display:block}
+  .dl-note .fm{font-size:12.5px;color:var(--ink2);margin-top:1px;display:block}
+  .dl-busy{opacity:.55;pointer-events:none}
   .attach-bar{flex-wrap:wrap}
   .editor:empty::before{content:attr(data-placeholder);color:#9aa0a6;pointer-events:none}
   .send-btn{height:52px;padding:0 22px;border-radius:999px;background:var(--gold);font-weight:700;font-size:15.5px;display:flex;align-items:center;gap:8px;box-shadow:0 8px 20px rgba(var(--gold-deep-rgb),.4)}
@@ -1969,11 +1981,12 @@ function personOf(m){
 function attFromList(a){
   var k=attachKind(a);
   return {kind:k, name:a.name||'attachment', type:a.type||'', size:a.size||0, meta:attMeta(a), data:null, url:'',
-    part:a.part||'', aid:a.aid||'', pv:a.pv?1:0};
+    part:a.part||'', aid:a.aid||'', pv:a.pv?1:0, oiAttId:a.oiAttId||null, stored:!!a.stored};
 }
 function attFull(a){
   var k=attachKind(a);
   return {kind:k, name:a.name||'attachment', type:a.type||'', size:a.size||0, meta:attMeta(a), data:a.data||null, cid:a.cid||'',
+    part:a.part||'', aid:a.aid||'', oiAttId:a.oiAttId||null, stored:!!a.stored,
     url:(k==='photo'&&a.data)?('data:'+(a.type||'image/jpeg')+';base64,'+a.data):''};
 }
 function mapMsg(mm, box){
@@ -2823,6 +2836,92 @@ function thumbHtml(a){
   if(a.kind==='pdf') return pdfPageHtml();
   return '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#5f6368" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
 }
+/* ---------- attachment downloads ----------
+   What the display is not set for, the person can still have: any
+   attachment the viewer cannot show (a type with no viewer, or a
+   photo or PDF past the display caps) downloads instead, under its
+   real name. The Worker fetches one attachment's bytes on demand (the
+   download action) up to the download cap it reports with each get
+   (dlCap; the constant below mirrors it for tiles rendered from list
+   data). Past the cap the tile says so plainly. Own-system accounts
+   ride the same behavior through OpenInbox's own attachment store:
+   a stored file's bytes come back through the relay (oiAttB64). */
+var DL_CAP_BYTES=12582912; /* 12 MB, mirrors DOWNLOAD_CAP in the Worker */
+function dlCapOf(m){ return (m&&m.dlCap)||DL_CAP_BYTES; }
+function dlLimitText(m){ return Math.round(dlCapOf(m)/1048576)+' MB'; }
+function attDisplayable(a){
+  return !!a && ((a.kind==='photo' && !!a.url) || (a.kind==='pdf' && !!a.data));
+}
+function attDownloadable(m, a){
+  if(!a) return false;
+  if(a.data) return true; /* bytes already in hand save directly */
+  if(a.oiAttId && a.stored) return true;
+  if(a.part || a.aid) return (a.size||0)>0 && a.size<=dlCapOf(m);
+  return false;
+}
+function attOverCap(m, a){
+  if(!a || a.data || (a.oiAttId && a.stored)) return false;
+  return !!(a.part || a.aid) && (a.size||0)>dlCapOf(m);
+}
+function saveB64File(name, type, b64){
+  var bin=atob(b64);
+  var bytes=new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  var blob=new Blob([bytes], {type:type||'application/octet-stream'});
+  var url=URL.createObjectURL(blob);
+  var aEl=document.createElement('a');
+  aEl.href=url; aEl.download=name||'attachment';
+  document.body.appendChild(aEl); aEl.click();
+  setTimeout(function(){ URL.revokeObjectURL(url); aEl.remove(); }, 4000);
+}
+function downloadAtt(m, a, el){
+  if(!a || a._dlBusy) return;
+  if(a.data){ saveB64File(a.name, a.type, a.data); return; }
+  a._dlBusy=true;
+  var fm=el?el.querySelector('.fm'):null;
+  var oldFm=fm?fm.textContent:'';
+  if(fm) fm.textContent='Downloading…';
+  if(el) el.classList.add('dl-busy');
+  var p;
+  if(a.oiAttId && a.stored){
+    p=oiAttB64(m.acct, a.oiAttId).then(function(b64){
+      if(!b64) throw new Error('That file could not be downloaded.');
+      return {name:a.name, type:a.type, data:b64};
+    });
+  } else {
+    var body={mailbox:m.box, uid:m.uid};
+    if(a.aid) body.attachmentId=a.aid; else body.part=a.part;
+    p=api('download', body);
+  }
+  p.then(function(d){
+    if(d && d.data){
+      a.data=d.data;
+      if(a.kind==='photo') a.url='data:'+(d.type||a.type||'image/jpeg')+';base64,'+d.data;
+      saveB64File(d.name||a.name, d.type||a.type, d.data);
+      if(fm) fm.textContent=oldFm;
+    } else {
+      throw new Error('That file could not be downloaded.');
+    }
+  }).catch(function(e){
+    toast(cleanErr(e));
+    if(fm) fm.textContent=oldFm;
+  }).then(function(){
+    a._dlBusy=false;
+    if(el) el.classList.remove('dl-busy');
+  });
+}
+/* One tap on an attachment tile, decided at tap time (a tile rendered
+   as a download can become a view once its bytes have landed). */
+function attTap(m, a, el){
+  if(attDisplayable(a)){ openViewer(a, m); return; }
+  if(attDownloadable(m, a)){ downloadAtt(m, a, el); return; }
+  if(attOverCap(m, a)){ toast('That file is over the '+dlLimitText(m)+' download limit.'); return; }
+  openViewer(a, m);
+}
+var DL_ARROW_SVG='<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#5f6368" stroke-width="1.8"><path d="M12 3v12"/><polyline points="6 11 12 17 18 11"/><path d="M4 21h16"/></svg>';
+function dlTileInner(a, fmText){
+  return '<span class="dl-ic">'+DL_ARROW_SVG+'</span><span class="dl-tx"><span class="fn">'+esc(a.name)+'</span><span class="fm">'+esc(fmText)+'</span></span>';
+}
 function splitParas(text){
   return String(text||'').split(/\n\s*\n/).map(function(s){ return s.trim(); }).filter(function(s){ return !!s; });
 }
@@ -3086,6 +3185,28 @@ function htmlToText(html, tokenMode){
 function htmlWithImageTokens(html){
   return htmlToText(html, true);
 }
+/* The styled links of an HTML form: anchors with a real address
+   and their own words, image anchors excluded. Used when the text
+   body wins the reader: the link's words are already in the text,
+   and the token mechanism puts the link back on them so the reader
+   shows a real blue link instead of flat words. */
+function collectStyledLinks(html){
+  var d=document.createElement('div');
+  d.innerHTML=String(html||'');
+  var out=[], seen={};
+  var nodes=d.querySelectorAll('a');
+  for(var i=0;i<nodes.length;i++){
+    var href=nodes[i].getAttribute('href')||'';
+    var words=(nodes[i].textContent||'').replace(/\s+/g,' ').trim();
+    if(!/^(https?:|mailto:)/i.test(href)||!words) continue;
+    if(nodes[i].querySelector('img')) continue;
+    var key=href+'|'+words;
+    if(seen[key]) continue;
+    seen[key]=1;
+    out.push({href:href, text:words});
+  }
+  return out;
+}
 function inlineImagesOf(html){
   var d=document.createElement('div');
   d.innerHTML=String(html||'');
@@ -3144,31 +3265,77 @@ function renderBlockText(text, links){
   }
   return out;
 }
-function resolveInlineSrc(im, m, used){
+/* The attachment behind an inline image, matched the way the source
+   resolution always matched (by cid, then by name, then the next
+   unused photo), but matched whether or not its bytes came back with
+   the message: an inline photo the display cannot show (its bytes
+   stayed behind the display caps, or a format like HEIC that this
+   browser cannot render) still has a file behind it, and that file
+   can be downloaded in its place. */
+function resolveInlineAtt(im, m, used){
   var src=im.src||'';
-  if(/^data:/i.test(src)||/^https?:\/\//i.test(src)) return src;
+  if(/^data:/i.test(src)||/^https?:\/\//i.test(src)) return {a:null, src:src};
   var cid=src.replace(/^cid:/i,'').replace(/[<>]/g,'');
   var atts=m.attachmentsFull||[];
   var i, a;
-  for(i=0;i<atts.length;i++){ a=atts[i]; if(a.url && a.cid && String(a.cid).replace(/[<>]/g,'')===cid){ used[i]=1; return a.url; } }
-  for(i=0;i<atts.length;i++){ a=atts[i]; if(a.url && a.name && a.name===cid){ used[i]=1; return a.url; } }
-  for(i=0;i<atts.length;i++){ a=atts[i]; if(a.url && a.kind==='photo' && !used[i]){ used[i]=1; return a.url; } }
-  return '';
+  for(i=0;i<atts.length;i++){ a=atts[i]; if(a.cid && String(a.cid).replace(/[<>]/g,'')===cid){ used[i]=1; return {a:a, src:a.url||''}; } }
+  for(i=0;i<atts.length;i++){ a=atts[i]; if(a.name && a.name===cid){ used[i]=1; return {a:a, src:a.url||''}; } }
+  for(i=0;i<atts.length;i++){ a=atts[i]; if(a.kind==='photo' && !used[i]){ used[i]=1; return {a:a, src:a.url||''}; } }
+  return {a:null, src:''};
+}
+function resolveInlineSrc(im, m, used){
+  return resolveInlineAtt(im, m, used).src;
 }
 function blocksHtml(blocks, m, links){
   var used={}, bh='';
   if(!links) links=m.bodyLinks||[];
+  m._inlAtts=[];
   blocks.forEach(function(b){
     if(b.text){
       var cls=b.h?(' class="r-head r-head-'+b.h+'"'):(b.li?' class="r-li"':'');
       bh+='<p'+cls+'>'+renderBlockText(b.text, links)+'</p>';
     }
     else if(b.img){
-      var src=resolveInlineSrc(b.img, m, used);
-      if(src) bh+='<img class="inline-photo" src="'+escAttr(src)+'" alt="'+escAttr(b.img.alt||'')+'" loading="lazy">';
+      var r=resolveInlineAtt(b.img, m, used);
+      var idx=m._inlAtts.length;
+      m._inlAtts.push(r.a||null);
+      if(r.src){
+        bh+='<img class="inline-photo" src="'+escAttr(r.src)+'" alt="'+escAttr(b.img.alt||'')+'" loading="lazy" data-inl="'+idx+'">';
+      } else if(r.a && attDownloadable(m, r.a)){
+        bh+='<button class="dl-tile" data-dltile="'+idx+'" aria-label="Download '+esc(r.a.name)+'">'+dlTileInner(r.a, (r.a.meta||'')+' · Download')+'</button>';
+      } else if(r.a && attOverCap(m, r.a)){
+        bh+='<div class="dl-note">'+dlTileInner(r.a, (r.a.meta||'')+' · Over the '+dlLimitText(m)+' download limit')+'</div>';
+      }
     }
   });
   return bh;
+}
+/* After the body is on the page: an inline photo that fails to render
+   (a HEIC in a browser with no HEIC support is the standing case) is
+   replaced in place by its download tile, and the download tiles the
+   renderer already placed get their tap. */
+function wireInline(m){
+  var root=document.getElementById('r-body');
+  if(!root || !m._inlAtts) return;
+  var list=m._inlAtts;
+  root.querySelectorAll('img.inline-photo[data-inl]').forEach(function(img){
+    img.addEventListener('error', function(){
+      var a=list[parseInt(img.getAttribute('data-inl'),10)];
+      if(!a || !attDownloadable(m, a)) return;
+      var btn=document.createElement('button');
+      btn.className='dl-tile';
+      btn.setAttribute('aria-label','Download '+a.name);
+      btn.innerHTML=dlTileInner(a, (a.meta||'')+' · Download');
+      btn.addEventListener('click', function(){ downloadAtt(m, a, btn); });
+      img.replaceWith(btn);
+    });
+  });
+  root.querySelectorAll('[data-dltile]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var a=list[parseInt(btn.getAttribute('data-dltile'),10)];
+      if(a) downloadAtt(m, a, btn);
+    });
+  });
 }
 /* ---------- HTML mail: read as text, quotes located in the HTML ----------
    Message bodies display as text (his word, 2026-12-03 evening; the
@@ -3422,6 +3589,7 @@ function fillReader(m){
   } else {
     bodyEl.innerHTML='<p>Loading…</p>';
   }
+  wireInline(m);
   renderThreadSegs(m);
   var rail=document.getElementById('r-rail');
   var atts=(m.attachmentsFull&&m.attachmentsFull.length)?m.attachmentsFull:(m.attachments||[]);
@@ -3429,13 +3597,22 @@ function fillReader(m){
     rail.hidden=false;
     var rh='';
     atts.forEach(function(a, idx){
-      rh+='<button class="prev-box" data-att="'+idx+'" aria-label="Preview '+esc(a.name)+'"><span class="thumb">'+thumbHtml(a)+'</span><span class="cap" style="display:block"><span class="fn" style="display:block">'+esc(a.name)+'</span><span class="fm" style="display:block">'+esc(a.meta||'')+'</span></span></button>';
+      /* A tile's tap is true to what the file can do: displayable
+         files open the viewer; anything else the display is not set
+         for downloads instead, and its caption says so; a file past
+         the download cap states the limit on the tile itself. */
+      var st=attDisplayable(a)?'view':(attDownloadable(m, a)?'dl':(attOverCap(m, a)?'big':'plain'));
+      var fm=a.meta||'';
+      if(st==='dl') fm+=' · Download';
+      if(st==='big') fm+=' · Over the '+dlLimitText(m)+' download limit';
+      var aria=st==='dl'?('Download '+a.name):(st==='view'?('Preview '+a.name):a.name);
+      rh+='<button class="prev-box" data-att="'+idx+'" aria-label="'+esc(aria)+'"><span class="thumb">'+thumbHtml(a)+'</span><span class="cap" style="display:block"><span class="fn" style="display:block">'+esc(a.name)+'</span><span class="fm" style="display:block">'+esc(fm)+'</span></span></button>';
     });
     rail.innerHTML=rh;
     var boxes=rail.querySelectorAll('[data-att]');
     for(var i=0;i<boxes.length;i++){
       boxes[i].addEventListener('click', function(){
-        openViewer(atts[parseInt(this.getAttribute('data-att'),10)]);
+        attTap(m, atts[parseInt(this.getAttribute('data-att'),10)], this);
       });
     }
   } else {
@@ -3494,6 +3671,7 @@ function loadMessageBody(m){
       m.bodyBlocks=null;
       m.bodyLinks=null;
       m.attachmentsFull=(d.attachments||[]).map(attFull);
+      m.dlCap=d.dlCap||0;
       var hq=splitHtmlQuoteClient(d.html||'');
       /* When the server already split the history out (its html
          arrives quote-free and quoteHtml carries the history), its
@@ -3523,13 +3701,33 @@ function loadMessageBody(m){
         if(qHtml.prev.length) qSplit={main:qSplit.main, prev:qSplit.prev.concat(tokenFree(qHtml.prev, hw2.links))};
       }
       if(m.body.length && !m.bodyBlocks && hq.main){
-        /* The text body won, but the HTML form carries inline images
-           the text form cannot show: they still appear, after the
-           text, as the same clean inline photos. */
+        /* The text body won, but the HTML form still carries two
+           things the text form cannot show on its own: inline
+           images, which appear after the text as the same clean
+           inline photos, and styled links, whose words are already
+           in the text; the link rides back onto its words as a
+           token so the reader shows a real link. m.body itself
+           stays pure text either way. */
         var extra=inlineImagesOf(hq.main);
-        if(extra.length){
-          m.bodyBlocks=m.body.map(function(t){ return {text:t}; })
-            .concat(extra.map(function(im){ return {img:im}; }));
+        var sLinks=collectStyledLinks(hq.main);
+        var linked=false;
+        var tBlocks=m.body.map(function(t){ return {text:t}; });
+        if(sLinks.length){
+          var usedLink={};
+          tBlocks.forEach(function(b){
+            sLinks.forEach(function(l, li){
+              if(usedLink[li]) return;
+              var at=b.text.indexOf(l.text);
+              if(at>=0){
+                b.text=b.text.slice(0,at)+'\u0001LINK'+li+'\u0001'+b.text.slice(at+l.text.length);
+                usedLink[li]=1; linked=true;
+              }
+            });
+          });
+        }
+        if(extra.length||linked){
+          if(linked) m.bodyLinks=sLinks;
+          m.bodyBlocks=tBlocks.concat(extra.map(function(im){ return {img:im}; }));
         }
       }
       m.prevSegs=(d.prev||[]).map(function(s){ return {date:s.date||'', fromName:s.fromName||'', fromEmail:s.fromEmail||'', paras:splitParas(s.text||'')}; });
@@ -3631,11 +3829,22 @@ function showReaderError(m, e){
     loadMessageBody(m);
   });
 }
-function openViewer(a){
+function openViewer(a, m){
   if(!a) return;
   var media=document.getElementById('viewer-media');
   if(a.kind==='photo'){
     media.innerHTML='<div class="vimg">'+(a.url?'<img src="'+a.url+'" alt="">':PHOTO_SVG)+'</div>';
+    /* A photo this browser cannot render (a HEIC in Chrome is the
+       standing case) must not sit in the viewer as a broken image:
+       offer the file itself instead. */
+    var vim=media.querySelector('img');
+    if(vim && m && attDownloadable(m, a)){
+      vim.addEventListener('error', function(){
+        media.innerHTML='<div style="padding:22px 6px 8px;text-align:center"><button class="empty-action" id="viewer-dl">Download this photo</button></div>';
+        var vb=document.getElementById('viewer-dl');
+        if(vb) vb.addEventListener('click', function(){ downloadAtt(m, a, null); closeViewer(); });
+      });
+    }
   } else if(a.kind==='pdf'){
     media.innerHTML='<div class="viewer-pdf">'+pdfPageHtml()+'</div>';
   } else {
