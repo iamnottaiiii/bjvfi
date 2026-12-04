@@ -4260,11 +4260,72 @@ function footerParasHtml(paras){
   paras.forEach(function(par){ bh+='<p>'+linkifyText(par)+'</p>'; });
   return bh+'</div>';
 }
+/* The pieces a text-only message is read in when its paragraphs
+   alone give the footer split nothing to find: the message's own
+   sentences, located in the text itself, each carrying where it
+   begins so a split found among them cuts the original text at
+   exactly that spot. A period inside an address, a link, or a
+   known abbreviation is not a sentence end; a period that closes
+   such a token and the sentence with it is. */
+var FOOT_ABBR={eg:1,ie:1,mr:1,mrs:1,ms:1,dr:1,st:1,vs:1,inc:1,ltd:1,corp:1,jr:1,sr:1,us:1,uk:1,am:1,pm:1,approx:1,dept:1,est:1};
+function footerPieces(text){
+  var pieces=[], n=text.length, start=0, i=0;
+  function push(end){
+    var raw=text.slice(start,end);
+    if(raw.trim()) pieces.push({text:raw, start:start});
+  }
+  while(i<n){
+    var ch=text.charAt(i);
+    if(ch==='.'||ch==='!'||ch==='?'){
+      var j=i+1;
+      while(j<n && '.!?'.indexOf(text.charAt(j))>=0) j++;
+      if(j>=n || /\s/.test(text.charAt(j))){
+        var a=i; while(a>0 && !/\s/.test(text.charAt(a-1))) a--;
+        var b=i; while(b<n && !/\s/.test(text.charAt(b))) b++;
+        var tok=text.slice(a,b);
+        var core=tok.replace(/[.!?]+$/,'').replace(/\./g,'').toLowerCase();
+        var abbr=FOOT_ABBR[core]||/^[a-z]$/i.test(tok.replace(/[.!?]+$/,''));
+        if(b<=j && !abbr){
+          push(j);
+          start=j;
+          while(start<n && /\s/.test(text.charAt(start))) start++;
+          i=start;
+          continue;
+        }
+      }
+      i=j;
+      continue;
+    }
+    i++;
+  }
+  push(n);
+  return pieces;
+}
 function splitParasFooter(paras){
-  var units=(paras||[]).map(function(t){ return {text:t}; });
+  paras=paras||[];
+  var units=paras.map(function(t){ return {text:t}; });
   var at=splitFooterAt(units);
-  if(at<0) return {main:paras||[], footer:null};
-  return {main:paras.slice(0,at), footer:paras.slice(at)};
+  if(at>=0) return {main:paras.slice(0,at), footer:paras.slice(at)};
+  /* Coverage (Michae, 2026-12-04): the split above reads a text-only
+     message as blank-line paragraphs, and that is all an earlier
+     message in a thread ever arrives as. The newest message also
+     gets the block structure of its HTML form, so it can split
+     where an earlier message cannot: text that reaches the reader
+     as one paragraph, or wrapped in single newlines, hands the
+     paragraph pass a single unit and nothing to find, and its
+     footer showed in full while the newest message's hid. When
+     the paragraph pass finds nothing, the same untouched rules
+     run once more over the message's sentences, so every message
+     in a thread that carries a footer gets its three dots. */
+  var full=paras.join('\n\n');
+  var pieces=footerPieces(full);
+  if(pieces.length<2) return {main:paras, footer:null};
+  var at2=splitFooterAt(pieces);
+  if(at2<0) return {main:paras, footer:null};
+  var cut=pieces[at2].start;
+  var main=splitParas(full.slice(0,cut)), tail=splitParas(full.slice(cut));
+  if(!main.length || !tail.length) return {main:paras, footer:null};
+  return {main:main, footer:tail};
 }
 function wireFooterDots(root){
   if(!root) return;
