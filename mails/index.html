@@ -3237,9 +3237,11 @@ buildAccounts();
 /* ---------- Notifications + last-account removal fix ----------
    In-app new mail alerts for every account type, a title and app-icon badge, and
    closed-app Web Push for the OpenInbox account (mails.bjvfi.com), the one account
-   whose mail arrives at a server we control. IMAP and Gmail accounts keep their
-   passwords only in this device's session tokens, so no server can watch them
-   while the app is closed; they get the in-app alerts below. */
+   whose mail arrives at a server we control. IMAP accounts can be watched while
+   the app is closed too, when notifications are on: the app registers a watch
+   with the mail Worker (see the IMAP watch section below), handing it a copy of
+   the account's sealed session token so the Worker can check the mailbox and
+   push. Gmail (Google sign-in) accounts get the in-app alerts only. */
 (function(){
   var BASE_TITLE = document.title || 'Bjvfi Mail';
   var NB = {};        /* account id -> last seen inbox unread count */
@@ -3408,6 +3410,146 @@ buildAccounts();
     }).catch(function(){});
   }
 
+  /* ---------- Web Push for IMAP accounts (the Worker watch) ----------
+     An IMAP account's password lives only in this device's session
+     token, so the Worker can only watch the mailbox while the app is
+     closed if the app hands it a copy of that sealed token: that is
+     what registering a watch does (watch_register with the account's
+     token, this device's push subscription, and the highest Inbox UID
+     the app has seen). The Worker checks every few minutes and pushes
+     with its own VAPID key (GET /vapid on the Worker). The
+     subscription lives on a second registration of the same service
+     worker (scope ./watch/), so the OpenInbox subscription above,
+     made with OpenInbox's key, is never disturbed: one registration
+     holds one subscription, and a subscription only answers to the
+     key it was made with. Turning notifications off, removing the
+     account, or signing out unregisters the watch. If the account's
+     password stops working, the Worker marks the watch needs-signin
+     and the Settings row says so (see refreshWatchState). */
+  function isImapAcct(id){
+    var s = SESSIONS[id];
+    if(!s || !s.token) return false;
+    if(isOiEmail(id)) return false;
+    if(s.provider === 'Google') return false;
+    return true;
+  }
+  function imapAcctIds(){
+    return Object.keys(SESSIONS || {}).filter(isImapAcct);
+  }
+  var watchRegP = null;
+  function getWatchReg(){
+    if(!watchRegP){
+      watchRegP = navigator.serviceWorker.register('sw.js', { scope: './watch/' })
+        .catch(function(){ watchRegP = null; return null; });
+    }
+    return watchRegP;
+  }
+  function inboxWatermark(id){
+    var wm = 0;
+    (MESSAGES || []).forEach(function(m){
+      if(m.box === 'inbox' && msgAcct(m) === id){
+        var u = parseInt(m.uid, 10);
+        if(u > wm) wm = u;
+      }
+    });
+    return wm > 0 ? wm : null;
+  }
+  var WATCH_TOKENS = {};   /* account id -> session token used at registration */
+  var watchKeyUsed = '';
+  try{ watchKeyUsed = localStorage.getItem('bjvfi_mail_watch_key') || ''; }catch(e){}
+  var watchBusy = false;
+  function watchSync(){
+    if(!notificationsOn || watchBusy) return;
+    if(!('PushManager' in window) || !('serviceWorker' in navigator)) return;
+    if(window.Notification && Notification.permission !== 'granted') return;
+    var ids = imapAcctIds();
+    if(!ids.length) return;
+    watchBusy = true;
+    fetch(API + '/vapid').then(function(r){ return r.json(); })
+    .then(function(d){
+      if(!d || !d.publicKey) return null;
+      return getWatchReg().then(function(reg){
+        if(!reg) return null;
+        return reg.pushManager.getSubscription().then(function(sub){
+          if(sub && watchKeyUsed && watchKeyUsed !== d.publicKey){
+            /* The Worker key changed since this subscription was made:
+               a subscription only answers to its own key, so replace it. */
+            return sub.unsubscribe().then(function(){ return null; });
+          }
+          return sub;
+        }).then(function(sub){
+          if(sub) return sub;
+          return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(d.publicKey) })
+            .then(function(s2){
+              watchKeyUsed = d.publicKey;
+              try{ localStorage.setItem('bjvfi_mail_watch_key', d.publicKey); }catch(e){}
+              return s2;
+            });
+        });
+      });
+    })
+    .then(function(sub){
+      watchBusy = false;
+      if(!sub) return;
+      var jobs = ids.map(function(id){
+        WATCH_TOKENS[id] = SESSIONS[id].token;
+        return api('watch_register', { subscription: sub.toJSON(), wm: inboxWatermark(id) }, SESSIONS[id].token)
+          .catch(function(){});
+      });
+      return Promise.all(jobs);
+    })
+    .catch(function(){ watchBusy = false; });
+  }
+  function watchUnregister(id){
+    var tok = (SESSIONS[id] && SESSIONS[id].token) || WATCH_TOKENS[id] || '';
+    delete WATCH_TOKENS[id];
+    if(!tok) return Promise.resolve();
+    return fetch(API + '/watch_unregister', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: tok }) })
+      .then(function(r){ return r.json(); }).catch(function(){});
+  }
+  function watchOff(){
+    var jobs = imapAcctIds().map(function(id){ return watchUnregister(id); });
+    return Promise.all(jobs).then(function(){
+      if(!('serviceWorker' in navigator)) return;
+      return getWatchReg().then(function(reg){
+        if(!reg) return;
+        return reg.pushManager.getSubscription().then(function(sub){
+          if(sub) return sub.unsubscribe();
+        });
+      }).catch(function(){});
+    });
+  }
+  /* The Settings row tells the watch's truth for the current account:
+     "Watching" while the Worker holds a live watch, "Needs sign-in"
+     when the account's password stopped working on the server. Other
+     account types keep the plain On and Off of the pref itself. */
+  function refreshWatchState(){
+    var v = document.getElementById('notif-val');
+    if(!v) return;
+    if(!notificationsOn) return;
+    if(window.Notification && Notification.permission !== 'granted') return;
+    var id = currentAccountId;
+    if(!id || !isImapAcct(id)) return;
+    api('watch_status', {}, SESSIONS[id].token).then(function(d){
+      if(!d || currentAccountId !== id) return;
+      var vv = document.getElementById('notif-val');
+      if(!vv) return;
+      if(d.watching && d.state === 'needs-signin') vv.textContent = 'Needs sign-in';
+      else if(d.watching) vv.textContent = 'Watching';
+      else watchSync();   /* should be watching but is not: re-register */
+    }).catch(function(){});
+  }
+  var _removeAccountW = removeAccount;
+  removeAccount = function(id){
+    if(id && isImapAcct(id)) watchUnregister(id);
+    return _removeAccountW(id);
+  };
+  var signoutBtnW = document.getElementById('signout-btn');
+  if(signoutBtnW) signoutBtnW.addEventListener('click', function(){
+    var id = currentAccountId;
+    if(id && isImapAcct(id)) watchUnregister(id);
+  }, true);
+
   /* ---------- the Settings Notifications control ----------
      The old wiring could never show him the permission ask: the row was a
      plain pref switch that defaulted to on, the ask sat in a second click
@@ -3440,6 +3582,7 @@ buildAccounts();
     if(!v) return;
     var s = notifState();
     v.textContent = s === 'on' ? 'On' : (s === 'off' ? 'Off' : 'Not available here');
+    refreshWatchState();
   }
   var notifRow = document.getElementById('set-notifications');
   if(notifRow) notifRow.addEventListener('click', function(){
@@ -3453,8 +3596,8 @@ buildAccounts();
     }
     if(Notification.permission === 'granted'){
       notificationsOn = !notificationsOn; savePrefs();
-      if(notificationsOn){ pushSync(); toast('Notifications on'); }
-      else { pushOff(); toast('Notifications off'); }
+      if(notificationsOn){ pushSync(); watchSync(); toast('Notifications on'); }
+      else { pushOff(); watchOff(); toast('Notifications off'); }
       refreshNotifRow(); syncTitle();
       return;
     }
@@ -3466,7 +3609,7 @@ buildAccounts();
     function afterAsk(p){
       if(settled) return; settled = true;
       if(p === 'granted'){
-        notificationsOn = true; savePrefs(); pushSync();
+        notificationsOn = true; savePrefs(); pushSync(); watchSync();
         toast('Notifications on');
       } else {
         notificationsOn = false; savePrefs();
@@ -3491,10 +3634,12 @@ buildAccounts();
   startSession = function(res, name){
     var r = _startSession(res, name);
     if(res && isOiEmail(res.email)) setTimeout(pushSync, 800);
+    if(res && res.email && !isOiEmail(res.email)) setTimeout(watchSync, 900);
     setTimeout(poll, 1500);
     return r;
   };
   if(notificationsOn) setTimeout(pushSync, 1200);
+  if(notificationsOn) setTimeout(watchSync, 1700);
 
   /* ---------- Sender spam filtering for IMAP accounts ----------
      Spam means the sender does not come back (Michae's rule). OpenInbox

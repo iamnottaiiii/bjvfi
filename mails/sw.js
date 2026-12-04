@@ -6,7 +6,7 @@ self.addEventListener('push', function (event) {
   var title = data.title || 'New mail';
   var options = {
     body: data.body || 'You have a new email',
-    tag: 'bjvfi-mail',
+    tag: data.tag || 'bjvfi-mail',
     data: { url: data.url || '/mails/', threadId: data.threadId || null }
   };
   event.waitUntil(self.registration.showNotification(title, options));
