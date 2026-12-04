@@ -548,6 +548,7 @@ html[data-theme="light"] .scrim{background:rgba(20,22,26,.16)}
 .thread-divider{display:flex;align-items:center;gap:0;margin:4px 2px;color:var(--ink2);width:100%;padding:6px 0;cursor:pointer;background:none;border:0;font:inherit;text-align:center}
 .thread-divider::before,.thread-divider::after{content:"";flex:1;height:1px;background:transparent}
 .thread-count{flex:0 0 40px;width:40px;height:40px;border-radius:50%;background:#2b3038;color:var(--ink);font-size:14.5px;font-weight:700;display:flex;align-items:center;justify-content:center;margin:0 10px;box-shadow:var(--shadow)}
+.conv-count{flex:0 0 auto;min-width:21px;height:21px;padding:0 6px;border-radius:999px;background:#2b3038;color:#fff;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
 #thread-list{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
 #thread-list:empty{display:none}
 .thread-cards{display:flex;flex-direction:column;gap:10px}
@@ -1384,6 +1385,13 @@ function oiListItem(t){
     toName:'', toEmail:'',
     date:new Date(t.lastMessageAt||t.lastSentAt||Date.now()).toISOString(),
     unread:(t.unreadCount||0)>0,
+    /* An OpenInbox row already IS a whole conversation (its uid is
+       the thread id and its actions run on the thread), so it takes
+       part in the same conversation grouping as every other account
+       type with itself as its only member here, carrying the
+       thread's real message count and participants. */
+    convKey:'oi:'+t.id, convCount:t.messageCount||1,
+    participants:parts.map(function(p){ return {name:p.name||'', email:p.address||''}; }),
     subject:t.subject||'(no subject)',
     attachments: t.hasAttachments?[{name:'Attachment', type:'', size:0}]:[],
     thumb:'', thumbType:''
@@ -1994,6 +2002,7 @@ function mapMsg(mm, box){
     sender:mm.fromName||mm.fromEmail||'', email:mm.fromEmail||'',
     toName:mm.toName||'', toEmail:mm.toEmail||'', toFull:'',
     badge:null, dateRaw:mm.date||'', unread:!!mm.unread,
+    convKey:mm.convKey||'', convCount:mm.convCount||0, participants:mm.participants||null,
     subject:mm.subject||'(no subject)', snippet:'',
     body:null, bodyHtml:null, bodyBlocks:null, bodyLinks:null, prevSegs:null, attachmentsFull:null,
     attsOmitted:!!mm.attsOmitted,
@@ -2262,6 +2271,71 @@ function currentList(){
     return true;
   });
 }
+/* ---------- conversations ----------
+   One row per conversation, on every account type alike (Michae's
+   rule: a reply lives inside the one conversation it belongs to; it
+   is never a new mail of its own). The Worker list paths name each
+   message's conversation (Gmail by its thread id, IMAP by the exact
+   References / In-Reply-To / Message-ID chain, never by subject),
+   and an OpenInbox row already is a whole thread. Grouping merges
+   the rows that share a conversation key into a single display row:
+   the newest message's data, the conversation's participants, a
+   count of its messages in this list, and unread when any member
+   is unread. The members ride along as convMembers, and every list
+   action (swipe, selection, bulk moves) expands a conversation row
+   back to its members, so an action on a conversation acts on the
+   whole conversation, exactly as an OpenInbox thread row's actions
+   act on its whole thread. A single-message row passes through
+   untouched. */
+function groupConversations(rows){
+  var byKey={}, order=[];
+  rows.forEach(function(m){
+    var k=m.convKey||'';
+    if(!k){ order.push([m]); return; }
+    if(!byKey[k]){ byKey[k]=[]; order.push(byKey[k]); }
+    byKey[k].push(m);
+  });
+  var out=[];
+  order.forEach(function(members){
+    var head=members[0];
+    var declared=head.convCount||0;
+    if(members.length===1 && declared<=1){ out.push(head); return; }
+    var g={};
+    for(var key in head) g[key]=head[key];
+    g.convMembers=members;
+    g.convCount=members.length>1?members.length:declared;
+    var anyUnread=false, seen={}, parts=[];
+    members.forEach(function(mm){
+      if(mm.unread) anyUnread=true;
+      var p=personOf(mm);
+      var em=(p.email||'').toLowerCase();
+      if(em && !seen[em]){ seen[em]=1; parts.push({name:p.name||p.email, email:p.email}); }
+    });
+    g.unread=anyUnread;
+    if(parts.length>1) g.participants=parts;
+    out.push(g);
+  });
+  return out;
+}
+function convRowById(id){
+  var rows=currentList();
+  for(var i=0;i<rows.length;i++) if(rows[i].id===id) return rows[i];
+  return null;
+}
+function convMembersOf(id){
+  var row=convRowById(id);
+  if(row) return row.convMembers||[row];
+  var m=findMsg(id);
+  return m?[m]:[];
+}
+function expandSelected(){
+  var out=[];
+  currentList().forEach(function(r){
+    if(!SELECTED[r.id]) return;
+    (r.convMembers||[r]).forEach(function(mm){ if(out.indexOf(mm)<0) out.push(mm); });
+  });
+  return out;
+}
 function rowPdfHtml(){
   return '<span class="ra-pdf-page"><span class="pdf-badge">PDF</span><span class="pdf-line" style="display:block;width:78%"></span><span class="pdf-line" style="display:block"></span><span class="pdf-line short" style="display:block"></span><span class="pdf-line" style="display:block"></span></span>';
 }
@@ -2292,16 +2366,29 @@ function rowAttachHtml(m){
 /* ---------- swipe actions on list rows ---------- */
 var lastSwipeAt = 0;
 function toggleReadById(id){
-  var m=findMsg(id); if(!m) return;
-  var target=!m.unread;
-  m.unread=target;
+  /* A swipe on a conversation row marks the whole conversation:
+     its unread state is "any member unread", and the toggle sets
+     every member to the opposite of that, one call per member (an
+     OpenInbox row is a single member here; its uid is the thread
+     id, so the one call marks its whole thread). */
+  var members=convMembersOf(id);
+  if(!members.length) return;
+  var row=convRowById(id);
+  var target=!(row?row.unread:members[0].unread);
+  members.forEach(function(mm){ mm.unread=target; });
   render();
   toast(target?'Marked as unread':'Marked as read');
-  if(!m.local){
-    api(target?'mark_unread':'mark_read',{mailbox:m.box, uid:m.uid})
-      .then(function(){ loadCounts().catch(function(){}); })
-      .catch(function(){ m.unread=!target; render(); });
-  }
+  var chain=Promise.resolve(), failed=false;
+  members.forEach(function(mm){
+    if(mm.local) return;
+    chain=chain.then(function(){
+      return api(target?'mark_unread':'mark_read',{mailbox:mm.box, uid:mm.uid}).catch(function(){ failed=true; });
+    });
+  });
+  chain.then(function(){
+    if(failed){ members.forEach(function(mm){ mm.unread=!target; }); render(); return; }
+    loadCounts().catch(function(){});
+  });
 }
 var pendingDel = null;
 function commitPendingDel(){
@@ -2336,8 +2423,11 @@ function deleteWithUndo(msgs){
   render();
 }
 function swipeDeleteById(id){
-  var m=findMsg(id); if(!m) return;
-  deleteWithUndo([m]);
+  /* Deleting a conversation row deletes the whole conversation in
+     this box, with the same Undo window a single message gets. */
+  var members=convMembersOf(id);
+  if(!members.length) return;
+  deleteWithUndo(members);
 }
 
 /* ---------- the settled swipe: the CARD's sheet pinches ----------
@@ -2633,23 +2723,25 @@ function toggleGroup(g){
    bridge the IMAP filtering section exposes for exactly this, which
    also handles restoring a rerouted message in place. */
 function bulkMoveMessages(msgs, toBox, label){
-  var fromBox={};
-  msgs.forEach(function(m){ fromBox[m.id]=m.box; });
+  /* Members are tracked by object, not by id: a conversation's
+     members share the row's fate, and message ids are not unique
+     enough across providers to key removals on. */
+  var fromBox=new Map();
+  msgs.forEach(function(m){ fromBox.set(m, m.box); });
   var bridge=(typeof window.spamBlockForMove==='function') ? window.spamBlockForMove : null;
   var movers=[];
   msgs.forEach(function(m){
     if(bridge && bridge(m, toBox)) return; /* restored in place, stays listed */
     movers.push(m);
   });
-  var ids={};
-  movers.forEach(function(m){ ids[m.id]=true; });
-  MESSAGES=MESSAGES.filter(function(x){ return !ids[x.id]; });
+  var gone=new Set(movers);
+  MESSAGES=MESSAGES.filter(function(x){ return !gone.has(x); });
   LOADED[toBox]=false;
   render();
   var chain=Promise.resolve();
   movers.forEach(function(m){
     chain=chain.then(function(){
-      return api('move',{mailbox:fromBox[m.id], uid:m.uid, to:toBox, fromEmail:(m.email||'')}).catch(function(){});
+      return api('move',{mailbox:fromBox.get(m), uid:m.uid, to:toBox, fromEmail:(m.email||'')}).catch(function(){});
     });
     if(bridge) bridge(m, toBox);
   });
@@ -2704,6 +2796,14 @@ function render(){
     var hasAtt = (m.attachments||[]).length>0;
     var timeHtml = '<span class="time">'+esc(m.time)+'</span>';
     var picked = selectMode && !!SELECTED[m.id];
+    /* A conversation row names its participants (newest first) in
+       the sender slot and carries its message count in the same
+       dark circle the reader counts a thread with, only smaller. */
+    var senderText = p.name;
+    if(m.convCount>1 && m.participants && m.participants.length>1){
+      senderText = m.participants.map(function(pp){ return pp.name; }).join(', ');
+    }
+    var countHtml = m.convCount>1 ? '<span class="conv-count">'+m.convCount+'</span>' : '';
     return '<div class="swipe-wrap" data-id="'+m.id+'">'
       +'<div class="swipe-bg swipe-bg--toggle" aria-hidden="true"><span>'+toggleLabel+'</span></div>'
       +'<div class="swipe-bg swipe-bg--delete" aria-hidden="true"><span>'+deleteLabel+'</span></div>'
@@ -2712,7 +2812,7 @@ function render(){
       +(selectMode?'<span class="sel-check'+(picked?' on':'')+'">'+(picked?checkSvg:'')+'</span>':'')
       +'<span class="ava-wrap" data-profile="'+m.id+'"><span class="ava" style="background:'+m.color+'"'+(p.email?' data-avemail="'+esc(p.email)+'"':'')+'>'+esc(initial)+'</span>'
       +(m.badge?'<span class="ava-badge">'+BADGES[m.badge]+'</span>':'')+'</span>'
-      +'<span class="row-main"><span class="row-top"><span class="sender">'+esc(p.name)+'</span>'
+      +'<span class="row-main"><span class="row-top"><span class="sender">'+esc(senderText)+'</span>'+countHtml
       +(m.unread?'<span class="dot"></span>':'')+(hasAtt?'':timeHtml)+'</span>'
       +'<span class="subject" style="display:block">'+esc(m.subject)+'</span>'
       +'<span class="snippet" style="display:block">'+esc(m.snippet)+'</span></span>'
@@ -4088,7 +4188,7 @@ document.getElementById('search').addEventListener('input', render);
 document.getElementById('compose-btn').addEventListener('click', function(){ openCompose(); });
 document.getElementById('selSpamBtn').addEventListener('click', function(){
   var toSpam=currentBox!=='spam';
-  var targets=MESSAGES.filter(function(m){ return SELECTED[m.id] && !m.local; });
+  var targets=expandSelected().filter(function(m){ return !m.local; });
   exitSelect(true);
   if(targets.length) bulkMoveMessages(targets, toSpam?'spam':'inbox', toSpam?'Spam':'Inbox');
   else render();
@@ -4101,13 +4201,13 @@ document.getElementById('selAllBtn').addEventListener('click', function(){
 });
 document.getElementById('selDoneBtn').addEventListener('click', function(){ exitSelect(); });
 document.getElementById('selDelBtn').addEventListener('click', function(){
-  var targets=MESSAGES.filter(function(m){ return SELECTED[m.id]; });
+  var targets=expandSelected();
   exitSelect(true);
   if(targets.length) deleteWithUndo(targets);
   else render();
 });
 document.getElementById('selMarkBtn').addEventListener('click', function(){
-  var targets=MESSAGES.filter(function(m){ return SELECTED[m.id]; });
+  var targets=expandSelected();
   if(!targets.length){ exitSelect(); return; }
   var makeRead=targets.some(function(m){ return m.unread; });
   var chain=Promise.resolve();
@@ -5344,6 +5444,17 @@ buildAccounts();
       return rerouted.concat(list);
     }
     return list;
+  };
+  // Conversations, outermost: whatever rows a view settled on (the
+  // reroute split above included) are grouped into one row per
+  // conversation before anything renders or acts on them, so the
+  // rule holds the same on OpenInbox, Gmail, and IMAP accounts. A
+  // conversation split by the reroute (a blocked sender's messages
+  // sitting in Spam, the rest in the Inbox) groups within each view
+  // from the members that view holds.
+  var _currentListConv = currentList;
+  currentList = function(){
+    return groupConversations(_currentListConv());
   };
   // A rerouted message opened from Spam offers Move to Inbox (the restore),
   // not Spam.
