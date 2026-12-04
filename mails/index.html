@@ -404,6 +404,13 @@ html[data-theme="dark"] .acct-drop,html[data-theme="dark"] .drawer{background:tr
 .create-domains{display:flex;gap:8px;margin-bottom:8px}
 .create-domains button{flex:1;height:40px;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;color:var(--ink);font-size:14px;cursor:pointer}
 .create-domains button.picked{background:var(--gold);color:#1a1d21;font-weight:700}
+/* Mailbox passwords: the account rows in the owner's set-password
+   sheet. Address first and strongest, name under it, both in the main
+   color at full strength; the picked row carries the glass wash. */
+.pw-row{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;padding:10px;border-radius:14px;text-align:left;color:var(--ink)}
+.pw-row:active,.pw-row:hover,.pw-row.picked{background:var(--glass)}
+.pw-row .pe{font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.pw-row .pn{font-size:13px;overflow-wrap:anywhere}
 /* Change password editor in Settings, same field language as the
    account forms. */
 .pw-editor input{width:100%;height:48px;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;padding:0 13px;outline:0;margin-bottom:8px;color:var(--ink)}
@@ -432,7 +439,6 @@ html[data-theme="dark"] .acct-drop,html[data-theme="dark"] .drawer{background:tr
 .field-card,.field{min-width:0;max-width:100%}
 /* Framed HTML mail: the frame is a plain block, full width, no border,
    sized to its content by the reader code. */
-.mail-frame{display:block;width:100%;max-width:100%;border:0;background:transparent}
 /* Solid black main background (Michae, 2026-12-03, ported from the
    approved design): the page background is black in both themes, and the
    ink palette takes the dark values so text and icons read on black.
@@ -548,6 +554,17 @@ html[data-theme="dark"] .toast,html[data-theme="dark"] .undo-toast{background:rg
           <div class="create-addr"><input type="text" id="create-local" placeholder="Address name" autocomplete="off"><span class="create-suffix" id="create-suffix">@mails.bjvfi.com</span></div>
           <input type="password" id="create-pass" placeholder="Password" autocomplete="new-password">
           <button class="go" id="create-mailbox-btn" type="button">Create mailbox</button>
+        </div>
+        <button class="acct-action" id="acct-pw-toggle" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15.5" r="4.5"/><path d="M11.3 12.2 20 3.5"/><path d="M15.5 8l3 3"/></svg>Mailbox passwords</button>
+        <div class="add-form" id="pw-form" hidden>
+          <p class="acct-label">Set a new password</p>
+          <p class="add-err" id="pw-err"></p>
+          <div id="pw-list"></div>
+          <div id="pw-edit" hidden>
+            <p class="acct-label" id="pw-edit-for"></p>
+            <input type="password" id="pw-new" placeholder="New password" autocomplete="new-password">
+            <button class="go" id="pw-set-btn" type="button">Set password</button>
+          </div>
         </div>
         <button class="acct-action google" id="google-btn" type="button"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.66-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.39 3.58v2.97h3.87c2.26-2.09 3.57-5.16 3.57-8.74z"/><path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.87-2.97c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.29v3.07A11.99 11.99 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.27 14.31A7.2 7.2 0 0 1 4.89 12c0-.8.14-1.58.38-2.31V6.62H1.29a12 12 0 0 0 0 10.76l3.98-3.07z"/><path fill="#EA4335" d="M12 4.74c1.76 0 3.35.61 4.6 1.8l3.44-3.44A11.98 11.98 0 0 0 12 0 12 12 0 0 0 1.29 6.62l3.98 3.07C6.22 6.85 8.87 4.74 12 4.74z"/></svg>Sign in with Google</button>
         <button class="acct-action" id="acct-settings"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</button>
@@ -1005,12 +1022,63 @@ function oiProvision(localPart, displayName, password, domain){
     return oiFetch(currentAccountId,'/admin/provision-mailbox',{method:'POST',body:body});
   });
 }
+/* Mailbox passwords: the owner sets the password of any account on
+   his own system (POST /api/admin/users/:id/set-password, owner-only
+   on the server, the chosen password validated there and the forced
+   first-login change cleared). The entry point sits with Create a
+   mailbox and shows under the same condition. Setting a password
+   drops that account's OpenInbox sessions on the server, so a copy
+   of it signed in on this device is dropped here too, ready to sign
+   in fresh with the new password. */
+function oiSetUserPassword(userId, password){
+  return oiFetch(currentAccountId,'/admin/users/'+userId+'/set-password',{method:'POST',body:{password:password}});
+}
+var PW_TARGET=null;
+function renderPwList(users){
+  var list=document.getElementById('pw-list');
+  list.innerHTML='';
+  (users||[]).forEach(function(u){
+    var b=document.createElement('button');
+    b.type='button'; b.className='pw-row';
+    var e=document.createElement('span'); e.className='pe'; e.textContent=u.email||'';
+    b.appendChild(e);
+    var boxes=(u.mailboxes||[]).map(function(x){ return x.address; }).filter(function(a){ return a && a.toLowerCase()!==String(u.email||'').toLowerCase(); });
+    var sub=(u.name||'')+(boxes.length?' · '+boxes.join(', '):'');
+    if(sub){ var n=document.createElement('span'); n.className='pn'; n.textContent=sub; b.appendChild(n); }
+    b.addEventListener('click', function(){
+      PW_TARGET=u;
+      list.querySelectorAll('.pw-row').forEach(function(x){ x.classList.toggle('picked', x===b); });
+      document.getElementById('pw-edit-for').textContent='New password for '+(u.email||'');
+      document.getElementById('pw-new').value='';
+      document.getElementById('pw-err').textContent='';
+      document.getElementById('pw-edit').hidden=false;
+      document.getElementById('pw-new').focus();
+    });
+    list.appendChild(b);
+  });
+  if(!list.children.length){
+    var p=document.createElement('p'); p.className='acct-label'; p.textContent='No mailboxes found.';
+    list.appendChild(p);
+  }
+}
+function loadPwList(){
+  PW_TARGET=null;
+  document.getElementById('pw-edit').hidden=true;
+  document.getElementById('pw-err').textContent='';
+  oiFetch(currentAccountId,'/admin/users').then(function(users){
+    renderPwList(users);
+  }).catch(function(er){
+    document.getElementById('pw-err').textContent=cleanErr(er);
+  });
+}
 function updateCreateVisibility(){
   var btn=document.getElementById('acct-create-toggle');
   if(!btn) return;
   var showIt = isOiAccount(currentAccountId) && oiRole(currentAccountId)==='owner';
   btn.hidden=!showIt;
   if(!showIt){ var f=document.getElementById('create-form'); if(f) f.hidden=true; }
+  var pb=document.getElementById('acct-pw-toggle');
+  if(pb){ pb.hidden=!showIt; if(!showIt){ var pf=document.getElementById('pw-form'); if(pf) pf.hidden=true; } }
 }
 function oiBoxId(email){
   if(OI_BOX[email]) return Promise.resolve(OI_BOX[email]);
@@ -1618,6 +1686,7 @@ function closeAcctDrop(){
   document.getElementById('acct-backdrop').hidden=true;
   document.getElementById('add-form').hidden=true;
   var cf=document.getElementById('create-form'); if(cf) cf.hidden=true;
+  var pf=document.getElementById('pw-form'); if(pf) pf.hidden=true;
 }
 
 /* ---------- list ---------- */
@@ -2169,18 +2238,14 @@ function stripHtml(html){
   d.innerHTML=String(html||'');
   return (d.textContent||'').replace(/\n{3,}/g,'\n\n').trim();
 }
-/* ---------- framed HTML mail ----------
-   When a message has a real HTML form, the reader shows the sender's
-   own structure (paragraphs, headings, buttons, images laid out as
-   designed) inside a sandboxed frame, never as a flattened text dump
-   and never loose in the app document. The fit treatment is the
-   settled one: one flat background in the app's color (black in dark,
-   white in light), sender inner backgrounds transparent, text in the
-   app ink, links blue, everything contained to the frame's width, and
-   unbroken tokens wrap anywhere so nothing inside can push the frame
-   wider than the screen either. The frame runs no scripts (sandbox
-   without allow-scripts); link taps are caught by the parent and
-   opened outside. */
+/* ---------- HTML mail: read as text, quotes located in the HTML ----------
+   Message bodies display as text (his word, 2026-12-03 evening; the
+   framed-HTML display tried earlier that day is retired, because a
+   sender's own backgrounds and blocks landed on the reader card as
+   hard-edged slabs). The server's HTML form is never rendered. It is
+   used only to find where the quoted history starts inside a message
+   whose quotes ride in its HTML (the OpenInbox shape): the split
+   below locates the boundary, and each side is then read as text. */
 function splitHtmlQuoteClient(html){
   html=String(html||'');
   if(!html) return {main:'', quote:''};
@@ -2189,57 +2254,6 @@ function splitHtmlQuoteClient(html){
   var cut=gq>=0?gq:bq;
   if(cut>0) return {main:html.slice(0,cut), quote:html.slice(cut)};
   return {main:html, quote:''};
-}
-function fitMailHtml(html){
-  var dark=document.documentElement.getAttribute('data-theme')==='dark';
-  var bg=dark?'#000000':'#ffffff';
-  var ink=dark?'#eceef1':'#1a1d21';
-  var link=dark?'#7ab8ff':'#1a73e8';
-  var css='html,body{background:'+bg+'!important;color:'+ink+'!important}'
-    +'body{margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55}'
-    +'*{background-color:transparent!important;color:inherit!important;max-width:100%!important;overflow-wrap:anywhere}'
-    +'img,video{height:auto!important}'
-    +'a{color:'+link+'!important}'
-    +'pre,code{white-space:pre-wrap!important}';
-  var src=String(html||'').replace(/<meta[^>]*name=["']?viewport[^>]*>/gi,'');
-  var style='<style>'+css+'</style>';
-  if(/<html[\s>]/i.test(src)){
-    if(/<head[\s>]/i.test(src)) return src.replace(/<head([^>]*)>/i,'<head$1>'+style);
-    return src.replace(/<html([^>]*)>/i,'<html$1><head>'+style+'</head>');
-  }
-  return '<!doctype html><html><head><meta charset="utf-8">'+style+'</head><body>'+src+'</body></html>';
-}
-function sizeMailFrame(fr){
-  try{
-    var doc=fr.contentDocument;
-    if(!doc||!doc.documentElement) return;
-    fr.style.height='0px';
-    var h=Math.max(doc.documentElement.scrollHeight, doc.body?doc.body.scrollHeight:0);
-    if(h>0) fr.style.height=h+'px';
-  }catch(e){}
-}
-function wireMailFrame(fr){
-  function wire(){
-    try{
-      var doc=fr.contentDocument;
-      if(!doc) return;
-      sizeMailFrame(fr);
-      if(doc._bjvfiWired) return;
-      doc._bjvfiWired=true;
-      doc.addEventListener('click', function(ev){
-        var a=ev.target&&ev.target.closest?ev.target.closest('a'):null;
-        if(!a) return;
-        var href=a.getAttribute('href')||'';
-        if(/^(https?:|mailto:)/i.test(href)){
-          ev.preventDefault();
-          window.open(href,'_blank','noopener');
-        }
-      });
-      var imgs=doc.querySelectorAll('img');
-      for(var i=0;i<imgs.length;i++) imgs[i].addEventListener('load', function(){ sizeMailFrame(fr); });
-    }catch(e){}
-  }
-  fr.addEventListener('load', function(){ wire(); setTimeout(wire, 300); });
 }
 /* ---------- links: a link is a real link with a name on it ----------
    Ported from the approved design. A bare address in message text never
@@ -2420,24 +2434,20 @@ function fillReader(m){
   document.getElementById('rm-spam').hidden = (m.box==='spam'||m.box==='trash'||m.box==='drafts'||!!m.local);
   document.getElementById('reader-menu').hidden = true;
   var bodyEl=document.getElementById('r-body');
-  if(m.bodyHtml && !m.local){
-    /* Server mail with a real HTML form: frame the sender's structure
-       in the sandboxed frame. Local drafts keep the direct path below;
-       their HTML is the person's own compose content. */
-    bodyEl.innerHTML='';
-    var fr=document.createElement('iframe');
-    fr.className='mail-frame';
-    fr.setAttribute('sandbox','allow-same-origin');
-    fr.setAttribute('title','Email content');
-    wireMailFrame(fr);
-    fr.srcdoc=fitMailHtml(m.bodyHtml);
-    bodyEl.appendChild(fr);
-  } else if(m.bodyHtml){
-    bodyEl.innerHTML=m.bodyHtml;
-  } else if(m.body){
+  /* Reading is text (his word, 2026-12-03 evening, reversing the
+     framed-HTML display shipped earlier that day): every message
+     body shows as plain text with the settled treatment, links
+     linkified, tokens wrapping anywhere, main color at full opacity.
+     A sender's HTML backgrounds and blocks never reach the reader,
+     so no dark slab or hard-edged box can appear on the card. */
+  if(m.body){
     var bh='';
     m.body.forEach(function(par){ bh+='<p>'+linkifyText(par)+'</p>'; });
     bodyEl.innerHTML=bh;
+  } else if(m.bodyHtml){
+    /* Only a local draft with no text form of its own lands here;
+       show its words as text, never its markup. */
+    bodyEl.innerHTML='<p>'+linkifyText(stripHtml(m.bodyHtml))+'</p>';
   } else {
     bodyEl.innerHTML='<p>Loading…</p>';
   }
@@ -2487,26 +2497,30 @@ function openMessage(id, resolved){
       var p=personOf(m); m.color=colorFor(p.email||m.email); m.snippet=p.email||m.snippet;
       var qSplit=splitPlainQuote(cleanBodyText(d.body||''));
       m.body=splitParas(qSplit.main);
-      /* HTML mail keeps its form: when the message carries a real HTML
-         body, the reader frames that structure (see fitMailHtml) and
-         only the newest message's own part goes in the frame. The
-         Worker already splits the quoted history out of its HTML
-         (html arrives quote-free, quoteHtml carries the history); for
-         OpenInbox the same split runs here on its html. Quoted
-         segments from either split join the thread sections as text,
-         de-duplicated against the server's own text segments. */
+      /* The body that shows is the text body above (his word,
+         2026-12-03 evening: text again, no framed HTML). When a
+         message arrives with no usable text body, its words are
+         lifted out of its HTML form as text. The HTML side still
+         earns its keep for one job: locating the quoted history.
+         The Worker already splits the history out of its HTML (html
+         arrives quote-free, quoteHtml carries the history); for
+         OpenInbox the same split runs here on its html
+         (splitHtmlQuoteClient finds the boundary, the quote side is
+         then read as text). Quoted segments from either split join
+         the thread sections as text, de-duplicated against the
+         server's own text segments. */
+      m.bodyHtml=null;
       var hq=splitHtmlQuoteClient(d.html||'');
       var quoteHtml=hq.quote||d.quoteHtml||'';
-      if(hq.main && /<[a-z][^>]*>/i.test(hq.main) && stripHtml(hq.main).trim()){
-        m.bodyHtml=hq.main;
-        if(!m.body.length) m.body=splitParas(splitPlainQuote(stripHtml(hq.main)).main);
-      } else {
-        m.bodyHtml=null;
-        if(!m.body.length && d.html){
-          var qHtml=splitPlainQuote(stripHtml(d.html));
-          m.body=splitParas(qHtml.main);
-          if(qHtml.prev.length) qSplit=qHtml;
-        }
+      if(!m.body.length && hq.main && stripHtml(hq.main).trim()){
+        var mh=splitPlainQuote(stripHtml(hq.main));
+        m.body=splitParas(mh.main);
+        if(mh.prev.length) qSplit={main:qSplit.main, prev:qSplit.prev.concat(mh.prev)};
+      }
+      if(!m.body.length && d.html && !stripHtml(hq.main).trim()){
+        var qHtml=splitPlainQuote(stripHtml(d.html));
+        m.body=splitParas(qHtml.main);
+        if(qHtml.prev.length) qSplit=qHtml;
       }
       m.prevSegs=(d.prev||[]).map(function(s){ return {date:s.date||'', paras:splitParas(s.text||'')}; });
       var qSeen={};
@@ -2802,6 +2816,45 @@ document.getElementById('acct-create-toggle').addEventListener('click', function
   var f=document.getElementById('create-form');
   f.hidden=!f.hidden;
   if(!f.hidden) document.getElementById('create-local').focus();
+});
+document.getElementById('acct-pw-toggle').addEventListener('click', function(){
+  var f=document.getElementById('pw-form');
+  f.hidden=!f.hidden;
+  if(!f.hidden) loadPwList();
+});
+document.getElementById('pw-set-btn').addEventListener('click', function(){
+  var err=document.getElementById('pw-err');
+  if(!PW_TARGET){ err.textContent='Pick a mailbox first.'; return; }
+  var pass=document.getElementById('pw-new').value;
+  if(!pass){ err.textContent='Enter a new password.'; document.getElementById('pw-new').focus(); return; }
+  err.textContent='';
+  var btn=this; btn.disabled=true;
+  var target=PW_TARGET;
+  oiSetUserPassword(target.id, pass).then(function(){
+    btn.disabled=false;
+    document.getElementById('pw-new').value='';
+    document.getElementById('pw-form').hidden=true;
+    var actorId=currentAccountId;
+    var keys=Object.keys(SESSIONS).filter(function(key){
+      return isOiAccount(key) && acctEmailOf(key).toLowerCase()===String(target.email||'').toLowerCase();
+    });
+    keys.forEach(function(key){ removeAccount(key); });
+    /* removeAccount signs a dropped OpenInbox account out first and
+       removes it when that lands, with its own toast; wait until the
+       copies are actually gone so the success toast below is the one
+       that stays on screen. */
+    var tries=0;
+    (function settle(){
+      var left=keys.some(function(key){ return !!SESSIONS[key]; });
+      if(left && ++tries<30) return setTimeout(settle, 100);
+      if(!SESSIONS[actorId]) closeAcctDrop();
+      updateCreateVisibility();
+      toast('Password set for '+target.email);
+    })();
+  }).catch(function(er){
+    btn.disabled=false;
+    err.textContent=cleanErr(er);
+  });
 });
 /* The create form's address field holds only the name the person wants;
    the picked domain ("@mails.bjvfi.com" or "@mail.bjvfi.com") sits on
