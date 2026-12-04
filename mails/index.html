@@ -1029,13 +1029,22 @@ var API='https://bjvfi-mail.iamnottaiii.workers.dev';
 var SESSIONS={};
 try{SESSIONS=JSON.parse(localStorage.getItem('bjvfi_mail_sessions')||'{}')||{};}catch(e){SESSIONS={};}
 function saveSessions(){try{localStorage.setItem('bjvfi_mail_sessions',JSON.stringify(SESSIONS));}catch(e){}}
-/* Merge cleanup (2026-12-03): an address can hold two sessions from the
-   migration, an IMAP one and an own-system one (the two contact@bjvfi.com
-   entries). The own-system mailbox now holds the full history, so when
-   both exist for one address the IMAP session is the stale twin: drop it
-   and the address appears once. Google sessions are never touched, and
-   nothing is dropped unless an own-system session exists alongside. */
-function dropStaleImapTwins(){
+/* contact@bjvfi.com cleanup (2026-12-03, his order): the merge was
+   cancelled and he ordered the OLD entry deleted instead. The app can
+   hold two contact@bjvfi.com sessions from the root migration: the
+   stale Business Identity IMAP one and the current own-system
+   (OpenInbox) one. When BOTH are on the device, drop the IMAP one:
+   its session entry here, its cached attachment previews (purged
+   where THSTORE loads below), and a best-effort watch_unregister
+   with its token. The Business Identity server mailbox itself is
+   NOT touched; this removes only the app entry on this device.
+   Scoped to contact@bjvfi.com only, the one real root mailbox:
+   every other account, IMAP accounts included, is left exactly as
+   it is, and nothing is dropped unless the own-system session
+   exists alongside the IMAP one. */
+var STALE_CONTACT_IMAP_KEY='';
+function dropStaleContactImap(){
+  var addr='contact@bjvfi.com';
   function typ(k){
     if(/#oi$/.test(k)) return 'oi';
     if(/#imap$/.test(k)) return 'imap';
@@ -1046,22 +1055,29 @@ function dropStaleImapTwins(){
     if(s.provider==='Google') return 'google';
     return 'imap';
   }
-  var groups={};
+  var oiKey='', imapKey='';
   Object.keys(SESSIONS).forEach(function(k){
-    var em=String(k).replace(/#(oi|imap|google)$/,'');
-    (groups[em]=groups[em]||[]).push(k);
+    if(String(k).replace(/#(oi|imap|google)$/,'')!==addr) return;
+    var t=typ(k);
+    if(t==='oi') oiKey=k;
+    else if(t==='imap') imapKey=k;
   });
-  var changed=false;
-  Object.keys(groups).forEach(function(em){
-    var ks=groups[em];
-    if(ks.length<2) return;
-    var hasOi=ks.some(function(k){ return typ(k)==='oi'; });
-    if(!hasOi) return;
-    ks.forEach(function(k){ if(typ(k)==='imap'){ delete SESSIONS[k]; changed=true; } });
-  });
-  if(changed) saveSessions();
+  if(!oiKey||!imapKey) return;
+  var tok=(SESSIONS[imapKey]||{}).token||'';
+  delete SESSIONS[imapKey];
+  saveSessions();
+  STALE_CONTACT_IMAP_KEY=imapKey;
+  try{
+    var last=localStorage.getItem('bjvfi_mail_last')||'';
+    if(last===imapKey) localStorage.setItem('bjvfi_mail_last',oiKey);
+  }catch(e){}
+  if(tok){
+    try{
+      fetch(API+'/watch_unregister',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok})}).catch(function(){});
+    }catch(e){}
+  }
 }
-dropStaleImapTwins();
+dropStaleContactImap();
 function curToken(){var s=SESSIONS[currentAccountId]; return s?s.token:'';}
 function acctEmailForToken(token){
   var emails=Object.keys(SESSIONS);
@@ -1912,6 +1928,15 @@ function saveAvStore(){try{localStorage.setItem('bjvfi_mail_avatars',JSON.string
 var THSTORE={};
 try{var ths=localStorage.getItem('bjvfi_mail_thumbs'); if(ths) THSTORE=JSON.parse(ths)||{};}catch(e){}
 function saveThStore(){try{localStorage.setItem('bjvfi_mail_thumbs',JSON.stringify(THSTORE));}catch(e){}}
+/* Finish the contact@ cleanup above: the removed IMAP entry's cached
+   previews go too (thumbs are keyed acctId|box|uid). The avatar store
+   is keyed by sender address, not by account, so it holds nothing
+   belonging to the removed entry. */
+if(STALE_CONTACT_IMAP_KEY){
+  var _spk=STALE_CONTACT_IMAP_KEY+'|', _spc=false;
+  Object.keys(THSTORE).forEach(function(k){ if(k.indexOf(_spk)===0){ delete THSTORE[k]; _spc=true; } });
+  if(_spc) saveThStore();
+}
 function thumbKey(acctId, box, uid){ return acctId+'|'+box+'|'+uid; }
 function cacheThumb(m){
   if(!m.thumb || m.thumb.length>180000) return;
