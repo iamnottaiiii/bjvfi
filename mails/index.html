@@ -533,6 +533,7 @@ html[data-theme="dark"] .thread-body a,html[data-theme="dark"] #r-body a{color:#
    instead of spread over the reader card. */
 .reader-main{background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;border-radius:20px;box-shadow:var(--shadow);overflow:hidden;margin-top:14px;padding-top:0}
 #r-body{padding:14px 16px}
+#r-retry{margin:2px 0 6px}
 /* Structure kept from the sender's HTML, in our typography:
    headings visibly headings, list items on their own lines. */
 .reader-body .r-head{font-weight:800;line-height:1.35;color:var(--ink)}
@@ -879,6 +880,13 @@ function acctEmailForToken(token){
   for(var i=0;i<emails.length;i++) if(SESSIONS[emails[i]] && SESSIONS[emails[i]].token===token) return emails[i];
   return '';
 }
+/* Gmail quota backoff: when Google says the app is asking too fast
+   (the Worker maps that whole family to the quota code), the app
+   stops its background cadence for a minute instead of re-asking on
+   the normal poll and refocus rhythm and burning the same budget.
+   Actions the person takes themselves are never blocked by this. */
+var QUOTA_BACKOFF_UNTIL=0;
+function quotaBackoffActive(){ return Date.now()<QUOTA_BACKOFF_UNTIL; }
 function api(action,body,token){
   body=body||{};
   var acctEmail = token!==undefined ? acctEmailForToken(token) : currentAccountId;
@@ -894,7 +902,7 @@ function api(action,body,token){
     .then(function(d){
       if(d && d.junk && d.spam===undefined) d.spam=d.junk;
       if(d && d.counts && d.counts.junk && d.counts.spam===undefined) d.counts.spam=d.counts.junk;
-      if(d&&d.error){var e=new Error(d.error); e.needAppPassword=d.needAppPassword; e.appPassword=d.appPassword; e.code=d.code; throw e;} return d;});
+      if(d&&d.error){ if(d.code==='quota') QUOTA_BACKOFF_UNTIL=Date.now()+60000; var e=new Error(d.error); e.needAppPassword=d.needAppPassword; e.appPassword=d.appPassword; e.code=d.code; throw e;} return d;});
 }
 function imapLogin(email,pass){
   return fetch(API+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,password:pass})})
@@ -950,6 +958,13 @@ function cleanErr(e){
     return m;
   }
   if(/insufficient authentication scopes|insufficientPermissions/i.test(m)) return 'This Google account needs a fresh sign-in to allow that. Sign in with Google again, then try again.';
+  /* Gmail's quota family (the Worker maps it to the quota code; the
+     raw-text match is the second line of defense): Google's own
+     wording carries its metric names and the project number, and it
+     reached the screen once as a toast over a stuck reader. It is
+     always this one clean sentence instead. */
+  if(e.code==='quota') return 'Gmail is limiting how fast this app can ask right now. Wait a moment, then try again.';
+  if(/quota exceeded|quotaExceeded|rateLimitExceeded|userRateLimitExceeded/i.test(m)) return 'Gmail is limiting how fast this app can ask right now. Wait a moment, then try again.';
   var net=/stream was cancelled|load failed|failed to fetch|networkerror|network request failed|aborterror|aborted|timed out|timeout|socket|connection closed|connection reset|econnreset|econnrefused|unreachable|dns/i.test(m);
   if(e.needAppPassword){
     if(net) return 'The mail server could not be reached for that address. Check the address, then try again.';
@@ -1441,6 +1456,24 @@ function haveThumbsFor(box){
   MESSAGES.forEach(function(m){ if(m.box===box && m.acct===currentAccountId && m.thumb) out[String(m.uid)]=1; });
   return Object.keys(out);
 }
+/* The uids whose attachment lists this device already holds, sent as
+   haveAtts so the Gmail list does not pull those messages' full
+   payloads again just to rebuild the same lists (a received message's
+   attachments never change). A uid is claimed only when nothing is
+   left to gain from its payload: the preview is already held, or the
+   message has no photo a preview could come from. Rows the server
+   skips come back flagged attsOmitted and mergeBodies restores their
+   lists from the copies already here. */
+function haveAttsFor(box){
+  var out=[];
+  MESSAGES.forEach(function(m){
+    if(m.box!==box || m.acct!==currentAccountId || m.local || m.uid==null) return;
+    if(m.thumb){ out.push(String(m.uid)); return; }
+    var hasImg=(m.attachments||[]).some(function(a){ return (a.type||'').indexOf('image/')===0; });
+    if(!hasImg) out.push(String(m.uid));
+  });
+  return out;
+}
 var AVPENDING={};
 function applyAvatar(email,url){
   if(!url) return;
@@ -1608,6 +1641,7 @@ function mapMsg(mm, box){
     badge:null, dateRaw:mm.date||'', unread:!!mm.unread,
     subject:mm.subject||'(no subject)', snippet:'',
     body:null, bodyHtml:null, bodyBlocks:null, bodyLinks:null, prevSegs:null, attachmentsFull:null,
+    attsOmitted:!!mm.attsOmitted,
     attachments:(mm.attachments||[]).map(attFromList),
     thumb:mm.thumb||'', thumbType:mm.thumbType||'' };
   applyCachedThumb(m);
@@ -1624,6 +1658,7 @@ function mergeBodies(fresh, box){
   fresh.forEach(function(n){
     var o=byUid[n.uid];
     if(o && o.body!==null){ n.body=o.body; n.bodyHtml=o.bodyHtml; n.bodyBlocks=o.bodyBlocks; n.bodyLinks=o.bodyLinks; n.prevSegs=o.prevSegs; n.attachmentsFull=o.attachmentsFull; n.toFull=o.toFull; }
+    if(o && n.attsOmitted){ n.attachments=o.attachments; }
     if(o && o.thumb && !n.thumb){ n.thumb=o.thumb; n.thumbType=o.thumbType; }
   });
 }
@@ -1663,7 +1698,7 @@ function loadCounts(){
 function loadBox(box, force){
   if(!currentAccountId) return Promise.resolve();
   if(LOADED[box] && !force){ render(); return Promise.resolve(); }
-  return api('list',{mailbox:box, limit:50, haveThumbs:haveThumbsFor(box)}).then(function(d){
+  return api('list',{mailbox:box, limit:50, haveThumbs:haveThumbsFor(box), haveAtts:haveAttsFor(box)}).then(function(d){
     if(d.counts) COUNTS=d.counts;
     var fresh=(d.messages||[]).map(function(mm){ return mapMsg(mm, box); });
     fresh.forEach(cacheThumb);
@@ -1686,8 +1721,10 @@ function refreshDraftsKeep(fresh){
 function doRefresh(btn){
   if(btn){ btn.classList.add('spinning'); setTimeout(function(){ btn.classList.remove('spinning'); },750); }
   if(!currentAccountId) return;
+  /* No separate counts call here: every list path already returns the
+     counts with the page, so asking again doubled that spend on every
+     manual refresh (a whole extra Gmail batch for a Google account). */
   loadBox(currentBox, true);
-  loadCounts().catch(function(){});
   toast('Mailbox refreshed, '+(BOX_LABELS[currentBox]||'')+' is up to date');
 }
 
@@ -2987,6 +3024,14 @@ function openMessage(id, resolved){
   fillReader(m);
   show('reader');
   if(m.body===null && !m.local){
+    loadMessageBody(m);
+  } else {
+    settleRead(m);
+  }
+}
+/* The reader's body fetch, named so a failed load can be retried from
+   the reader itself (see showReaderError). */
+function loadMessageBody(m){
     api('get',{mailbox:m.box, uid:m.uid}).then(function(d){
       m.sender=d.fromName||m.sender; m.email=d.fromEmail||m.email;
       if(d.toName) m.toName=d.toName;
@@ -3102,10 +3147,24 @@ function openMessage(id, resolved){
       m.gmailThreadId=d.threadId||'';
       if(currentMsg===m) fillReader(m);
       settleRead(m);
-    }).catch(function(e){ errToast(e); });
-  } else {
-    settleRead(m);
-  }
+    }).catch(function(e){
+      /* A failed get used to leave the reader sitting on "Loading…"
+         behind a toast (the 2026-12-03 quota screenshot: the toast
+         carried Google's raw words and the reader never resolved).
+         The reader now carries the failure itself: the clean sentence
+         inside the reader, with a way to try again. */
+      if(currentMsg===m) showReaderError(m, e);
+    });
+}
+function showReaderError(m, e){
+  var bodyEl=document.getElementById('r-body');
+  if(!bodyEl) return;
+  bodyEl.innerHTML='<p>'+esc(cleanErr(e))+'</p><button class="empty-action" id="r-retry">Try again</button>';
+  var b=document.getElementById('r-retry');
+  if(b) b.addEventListener('click', function(){
+    bodyEl.innerHTML='<p>Loading…</p>';
+    loadMessageBody(m);
+  });
 }
 function openViewer(a){
   if(!a) return;
@@ -4076,6 +4135,7 @@ buildAccounts();
   }
   function poll(){
     if(polling) return;
+    if(quotaBackoffActive()) return;   /* Gmail quota: the background cadence waits out the backoff instead of re-asking into the same limit */
     if(!Object.keys(SESSIONS || {}).length) return;   /* no accounts: no alerts, no error */
     polling = true;
     var jobs = [];
