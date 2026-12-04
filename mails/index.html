@@ -99,6 +99,13 @@
   .card-edge{position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;overflow:visible}
   .card-edge path{fill:none;stroke:var(--glass-border);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
   .group-label{font-size:14.5px;color:#6b7078;padding:14px 20px 6px;font-weight:500;position:relative;z-index:2}
+  /* In selection mode the day label becomes the section control: a small
+     check circle plus the label, tapping it selects or clears the whole
+     day group. Only rendered in selection mode, so the plain list is
+     untouched. */
+  .group-label.sel-label{display:flex;align-items:center;gap:9px;cursor:pointer}
+  .sel-check.sm{flex:0 0 20px;width:20px;height:20px;margin-top:0}
+  .row{-webkit-touch-callout:none}
   .swipe-wrap{position:relative;overflow:hidden}
   .row-line{position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--line);pointer-events:none;display:none}
   .swipe-wrap + .swipe-wrap .row-line{display:block}
@@ -359,7 +366,6 @@
 .sel-bar span{font-size:13.5px;font-weight:700;padding:0 6px;white-space:nowrap}
 .sel-bar button{height:36px;padding:0 10px;border-radius:999px;background:var(--glass);border:1px solid var(--glass-border);font-size:13.5px;font-weight:600;white-space:nowrap;flex:0 1 auto;min-width:0}
 @media (max-width:430px){.sel-bar span{font-size:12.5px;padding:0 4px}.sel-bar button{padding:0 8px;font-size:12.5px}}
-#select-btn.on{background:rgba(255,210,77,.35)}
 .sel-bar button.danger{color:var(--del)}
 .sel-check{flex:0 0 26px;width:26px;height:26px;border-radius:50%;border:2px solid var(--glass-border);display:flex;align-items:center;justify-content:center;color:#1a1d21;margin-top:13px;background:transparent}
 .sel-check.on{background:var(--gold);border-color:rgba(255,255,255,.6)}
@@ -582,7 +588,6 @@ html[data-theme="dark"] .toast,html[data-theme="dark"] .undo-toast{background:rg
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#80868b" stroke-width="2.2" stroke-linecap="round" style="flex:0 0 19px"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.5" y2="16.5"/></svg>
         <input type="search" id="search" placeholder="Search in mail" aria-label="Search in mail">
       </div>
-      <button class="icon-btn" id="select-btn" type="button" aria-label="Select messages"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#3c4043" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>
       <button class="icon-btn" id="refresh-btn" type="button" aria-label="Refresh mailbox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3c4043" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
       <button class="avatar-top" id="avatar-btn" aria-label="Accounts" aria-haspopup="true">M</button>
     </div>
@@ -838,7 +843,7 @@ html[data-theme="dark"] .toast,html[data-theme="dark"] .undo-toast{background:rg
 <div class="toast" id="toast" role="status">Done</div>
 <div class="undo-toast" id="undo-toast" role="status" hidden><span id="undo-msg">Moved to Trash</span><button class="undo-btn" id="undo-btn" type="button">Undo</button></div>
 
-<div class="sel-bar" id="selBar" hidden><span id="selCount">0 selected</span><button type="button" id="selAllBtn">Select all</button><button type="button" id="selMarkBtn">Mark read</button><button type="button" id="selDelBtn" class="danger">Delete</button><button type="button" id="selDoneBtn">Done</button></div>
+<div class="sel-bar" id="selBar" hidden><span id="selCount">0 selected</span><button type="button" id="selAllBtn">Select all</button><button type="button" id="selMarkBtn">Mark read</button><button type="button" id="selSpamBtn">Spam</button><button type="button" id="selDelBtn" class="danger">Delete</button><button type="button" id="selDoneBtn">Done</button></div>
 
 <script>
 var BADGES = {
@@ -2032,6 +2037,25 @@ function attachSwipe(wrap){
   var edgeSvg=card?card.querySelector('.card-edge'):null;
   var edgePath=edgeSvg?edgeSvg.querySelector('path'):null;
   var startX=0, startY=0, dx=0, mode=null, tracking=false, fxToken=0;
+  /* Press and hold: the same press this machinery is already tracking
+     becomes a selection when the finger simply stays down. The timer is
+     armed on press and killed by any real movement (past the 9px
+     decision distance the swipe itself uses), by release, and by
+     cancel, so a swipe or a scroll can never turn into a selection.
+     When it fires the press is spent: tracking stops, and the click
+     the release still produces is swallowed once by the
+     swallowRowClick flag in the row click handler, so the hold never
+     also opens or deselects the message, and no later tap is eaten. */
+  var lpTimer=null;
+  function clearLp(){ if(lpTimer){ clearTimeout(lpTimer); lpTimer=null; } }
+  function fireLp(){
+    lpTimer=null;
+    if(!tracking || mode || selectMode) return;
+    tracking=false; row.classList.remove('swiping'); clearFx();
+    swallowRowClick=true;
+    if(navigator.vibrate){ try{ navigator.vibrate(8); }catch(e){} }
+    enterSelect(id);
+  }
   var cardW=0, cardH=0, rowW=0, rowH=0, bandY0=0, bandY1=0;
   function th(){ return Math.max(56, Math.min(88, wrap.offsetWidth*0.26)); }
   function bezierEasing(x1,y1,x2,y2){
@@ -2099,16 +2123,19 @@ function attachSwipe(wrap){
     if(edgeSvg) edgeSvg.setAttribute('viewBox','0 0 '+cardW+' '+cardH);
   }
   function start(x,y){
+    swallowRowClick=false; /* a new press retires any stale swallow */
     if(tracking) return;
     tracking=true; fxToken++;
     startX=x; startY=y; dx=0; mode=null;
     clearFx();
     measure();
     row.classList.add('swiping');
+    clearLp(); lpTimer=setTimeout(fireLp, 480);
   }
   function move(x,y,ev){
     if(!tracking) return;
     var cx=x-startX, cy=y-startY;
+    if(Math.abs(cx)>9||Math.abs(cy)>9) clearLp();
     if(!mode){
       if(Math.abs(cx)>9 && Math.abs(cx)>Math.abs(cy)*1.15){ mode='h'; }
       else if(Math.abs(cy)>9 && Math.abs(cy)>=Math.abs(cx)){ mode='v'; tracking=false; row.classList.remove('swiping'); clearFx(); return; }
@@ -2122,6 +2149,7 @@ function attachSwipe(wrap){
     }
   }
   function end(){
+    clearLp();
     if(!tracking) return;
     tracking=false; row.classList.remove('swiping');
     if(mode!=='h'){ clearFx(); dx=0; mode=null; return; }
@@ -2137,12 +2165,14 @@ function attachSwipe(wrap){
     dx=0; mode=null;
   }
   function cancel(){
+    clearLp();
     if(!tracking) return;
     tracking=false; row.classList.remove('swiping');
     if(mode==='h'){ lastSwipeAt=Date.now(); animateTo(false, function(tk){ if(tk===fxToken) clearFx(); }); }
     else clearFx();
     dx=0; mode=null;
   }
+  row.addEventListener('contextmenu', function(e){ e.preventDefault(); });
   row.addEventListener('pointerdown', function(e){
     if(e.pointerType==='mouse' && e.button!==0) return;
     start(e.clientX, e.clientY);
@@ -2163,23 +2193,69 @@ function attachSwipe(wrap){
   row.addEventListener('touchcancel', cancel);
 }
 
-/* ---------- selection mode (Select pill in the list head) ---------- */
+/* ---------- selection mode (press and hold a message to start) ---------- */
 var selectMode=false;
 var SELECTED={};
+var swallowRowClick=false;
 var checkSvg='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
-function enterSelect(){
+function enterSelect(id){
   selectMode=true; SELECTED={};
-  var b=el('select-btn'); b.classList.add('on'); b.setAttribute('aria-label','Cancel selection');
+  if(id!=null) SELECTED[id]=true;
   render();
 }
 function exitSelect(silent){
   selectMode=false; SELECTED={};
-  var b=el('select-btn'); if(b){ b.classList.remove('on'); b.setAttribute('aria-label','Select messages'); }
   if(!silent) render();
 }
 function toggleSelect(id){
   if(SELECTED[id]) delete SELECTED[id]; else SELECTED[id]=true;
   render();
+}
+/* Section select: tapping a day group's label in selection mode selects
+   every message in that group, or clears the group if it is fully
+   selected already. Membership comes from the list on screen, so a
+   group means exactly the rows under that label. */
+function toggleGroup(g){
+  var rows=currentList().filter(function(m){ return m.group===g; });
+  if(!rows.length) return;
+  var all=rows.every(function(m){ return SELECTED[m.id]; });
+  rows.forEach(function(m){ if(all) delete SELECTED[m.id]; else SELECTED[m.id]=true; });
+  render();
+}
+/* Bulk move behind the selection bar's Spam and Not spam actions. Each
+   message takes the same move the reader's menu takes (api 'move' with
+   its own sender), so the spam sender block lands per account type
+   exactly as it does for a single message: OpenInbox and Gmail block
+   on their servers through that call, and for IMAP accounts the
+   on-device block step runs through window.spamBlockForMove, the
+   bridge the IMAP filtering section exposes for exactly this, which
+   also handles restoring a rerouted message in place. */
+function bulkMoveMessages(msgs, toBox, label){
+  var fromBox={};
+  msgs.forEach(function(m){ fromBox[m.id]=m.box; });
+  var bridge=(typeof window.spamBlockForMove==='function') ? window.spamBlockForMove : null;
+  var movers=[];
+  msgs.forEach(function(m){
+    if(bridge && bridge(m, toBox)) return; /* restored in place, stays listed */
+    movers.push(m);
+  });
+  var ids={};
+  movers.forEach(function(m){ ids[m.id]=true; });
+  MESSAGES=MESSAGES.filter(function(x){ return !ids[x.id]; });
+  LOADED[toBox]=false;
+  render();
+  var chain=Promise.resolve();
+  movers.forEach(function(m){
+    chain=chain.then(function(){
+      return api('move',{mailbox:fromBox[m.id], uid:m.uid, to:toBox, fromEmail:(m.email||'')}).catch(function(){});
+    });
+    if(bridge) bridge(m, toBox);
+  });
+  chain.then(function(){
+    loadCounts().catch(function(){});
+    render();
+    toast('Moved to '+label);
+  });
 }
 function updateSelBar(){
   var bar=el('selBar'); if(!bar) return;
@@ -2192,6 +2268,15 @@ function updateSelBar(){
   el('selAllBtn').textContent=allSel?'Deselect all':'Select all';
   var anyUnread=rows.some(function(m){return SELECTED[m.id]&&m.unread;});
   el('selMarkBtn').textContent=anyUnread?'Mark read':'Mark unread';
+  /* Spam adapts to the box the way the reader menu does: in Spam the
+     action is the restore (Not spam), and in Trash and Drafts there is
+     no spam action at all. */
+  var sb=el('selSpamBtn');
+  if(sb){
+    if(currentBox==='spam'){ sb.hidden=false; sb.textContent='Not spam'; }
+    else if(currentBox==='trash'||currentBox==='drafts'){ sb.hidden=true; }
+    else { sb.hidden=false; sb.textContent='Spam'; }
+  }
 }
 
 function render(){
@@ -2238,7 +2323,11 @@ function render(){
     var order=[], byGroup={};
     list.forEach(function(m){ if(!byGroup[m.group]){byGroup[m.group]=[];order.push(m.group)} byGroup[m.group].push(m); });
     order.forEach(function(g){
-      html+='<div class="group-card"><div class="card-sheet" aria-hidden="true"></div><svg class="card-edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path vector-effect="non-scaling-stroke" d=""/></svg><div class="group-label">'+esc(g)+'</div>';
+      var gAll=selectMode&&byGroup[g].length>0&&byGroup[g].every(function(m){return SELECTED[m.id];});
+      html+='<div class="group-card"><div class="card-sheet" aria-hidden="true"></div><svg class="card-edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path vector-effect="non-scaling-stroke" d=""/></svg>'
+        +(selectMode
+          ? '<div class="group-label sel-label" data-group="'+esc(g)+'" role="button" aria-label="Select this section"><span class="sel-check sm'+(gAll?' on':'')+'">'+(gAll?checkSvg:'')+'</span>'+esc(g)+'</div>'
+          : '<div class="group-label">'+esc(g)+'</div>');
       byGroup[g].forEach(function(m){ html+=rowHtml(m); });
       html+='</div>';
     });
@@ -2257,11 +2346,23 @@ function render(){
   for(var i=0;i<rows.length;i++){
     rows[i].addEventListener('click',function(){
       var id=parseInt(this.getAttribute('data-id'),10);
+      /* The release that follows a press-and-hold must not act: the hold
+         already entered selection with this row selected, so its click
+         would only undo that (or open the message). The flag is spent
+         by this one click and cleared by any new press, so it can
+         never eat a later, genuine tap. */
+      if(swallowRowClick){ swallowRowClick=false; return; }
       if(selectMode){ toggleSelect(id); return; }
       if(Date.now()-lastSwipeAt<450) return;
       var m=findMsgForOpen(this.getAttribute('data-uid'), id);
       if(m && m.box==='drafts'){ openDraft(m); } else if(m){ openMessage(id, m); }
     });
+  }
+  if(selectMode){
+    var glabels=groupsEl.querySelectorAll('.group-label[data-group]');
+    for(var gi=0;gi<glabels.length;gi++){
+      glabels[gi].addEventListener('click',function(){ toggleGroup(this.getAttribute('data-group')); });
+    }
   }
   if(!selectMode){
     var wraps=groupsEl.querySelectorAll('.swipe-wrap');
@@ -3252,9 +3353,12 @@ document.getElementById('menu-btn').addEventListener('click', openDrawer);
 document.getElementById('scrim').addEventListener('click', closeDrawer);
 document.getElementById('search').addEventListener('input', render);
 document.getElementById('compose-btn').addEventListener('click', function(){ openCompose(); });
-document.getElementById('select-btn').addEventListener('click', function(){
-  if(selectMode) exitSelect(); else enterSelect();
-  this.blur();
+document.getElementById('selSpamBtn').addEventListener('click', function(){
+  var toSpam=currentBox!=='spam';
+  var targets=MESSAGES.filter(function(m){ return SELECTED[m.id] && !m.local; });
+  exitSelect(true);
+  if(targets.length) bulkMoveMessages(targets, toSpam?'spam':'inbox', toSpam?'Spam':'Inbox');
+  else render();
 });
 document.getElementById('selAllBtn').addEventListener('click', function(){
   var rows=currentList();
@@ -4424,6 +4528,28 @@ buildAccounts();
       routeBlocked();
     }
     return r;
+  };
+  /* The selection bar's bulk Spam / Not spam cannot see this closure's
+     block list, so it hands each message here and this applies the same
+     IMAP sender-block step the reader path above applies. Returns true
+     when the message was a rerouted one being restored: it never left
+     the server Inbox, so lifting the block is the whole move and the
+     caller must not send a server move or drop it from the list. */
+  window.spamBlockForMove = function(m, toBox){
+    var id = currentAccountId;
+    var sender = (m.email || '').toLowerCase();
+    if(m.rerouted && toBox === 'inbox'){
+      if(sender) blockedRemove(id, sender);
+      m.rerouted = false;
+      routeBlocked();
+      return true;
+    }
+    if(sender && isImapAccount(id)){
+      if(toBox === 'spam' && m.box === 'inbox') blockedAdd(id, sender);
+      if(toBox === 'inbox' && m.box === 'spam') blockedRemove(id, sender);
+      routeBlocked();
+    }
+    return false;
   };
 
   /* ---------- Last-account removal fix ----------
