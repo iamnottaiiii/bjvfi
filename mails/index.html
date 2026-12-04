@@ -1029,22 +1029,13 @@ var API='https://bjvfi-mail.iamnottaiii.workers.dev';
 var SESSIONS={};
 try{SESSIONS=JSON.parse(localStorage.getItem('bjvfi_mail_sessions')||'{}')||{};}catch(e){SESSIONS={};}
 function saveSessions(){try{localStorage.setItem('bjvfi_mail_sessions',JSON.stringify(SESSIONS));}catch(e){}}
-/* contact@bjvfi.com cleanup (2026-12-03, his order): the merge was
-   cancelled and he ordered the OLD entry deleted instead. The app can
-   hold two contact@bjvfi.com sessions from the root migration: the
-   stale Business Identity IMAP one and the current own-system
-   (OpenInbox) one. When BOTH are on the device, drop the IMAP one:
-   its session entry here, its cached attachment previews (purged
-   where THSTORE loads below), and a best-effort watch_unregister
-   with its token. The Business Identity server mailbox itself is
-   NOT touched; this removes only the app entry on this device.
-   Scoped to contact@bjvfi.com only, the one real root mailbox:
-   every other account, IMAP accounts included, is left exactly as
-   it is, and nothing is dropped unless the own-system session
-   exists alongside the IMAP one. */
-var STALE_CONTACT_IMAP_KEY='';
-function dropStaleContactImap(){
-  var addr='contact@bjvfi.com';
+/* Merge cleanup (2026-12-03): an address can hold two sessions from the
+   migration, an IMAP one and an own-system one (the two contact@bjvfi.com
+   entries). The own-system mailbox now holds the full history, so when
+   both exist for one address the IMAP session is the stale twin: drop it
+   and the address appears once. Google sessions are never touched, and
+   nothing is dropped unless an own-system session exists alongside. */
+function dropStaleImapTwins(){
   function typ(k){
     if(/#oi$/.test(k)) return 'oi';
     if(/#imap$/.test(k)) return 'imap';
@@ -1055,29 +1046,22 @@ function dropStaleContactImap(){
     if(s.provider==='Google') return 'google';
     return 'imap';
   }
-  var oiKey='', imapKey='';
+  var groups={};
   Object.keys(SESSIONS).forEach(function(k){
-    if(String(k).replace(/#(oi|imap|google)$/,'')!==addr) return;
-    var t=typ(k);
-    if(t==='oi') oiKey=k;
-    else if(t==='imap') imapKey=k;
+    var em=String(k).replace(/#(oi|imap|google)$/,'');
+    (groups[em]=groups[em]||[]).push(k);
   });
-  if(!oiKey||!imapKey) return;
-  var tok=(SESSIONS[imapKey]||{}).token||'';
-  delete SESSIONS[imapKey];
-  saveSessions();
-  STALE_CONTACT_IMAP_KEY=imapKey;
-  try{
-    var last=localStorage.getItem('bjvfi_mail_last')||'';
-    if(last===imapKey) localStorage.setItem('bjvfi_mail_last',oiKey);
-  }catch(e){}
-  if(tok){
-    try{
-      fetch(API+'/watch_unregister',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok})}).catch(function(){});
-    }catch(e){}
-  }
+  var changed=false;
+  Object.keys(groups).forEach(function(em){
+    var ks=groups[em];
+    if(ks.length<2) return;
+    var hasOi=ks.some(function(k){ return typ(k)==='oi'; });
+    if(!hasOi) return;
+    ks.forEach(function(k){ if(typ(k)==='imap'){ delete SESSIONS[k]; changed=true; } });
+  });
+  if(changed) saveSessions();
 }
-dropStaleContactImap();
+dropStaleImapTwins();
 function curToken(){var s=SESSIONS[currentAccountId]; return s?s.token:'';}
 function acctEmailForToken(token){
   var emails=Object.keys(SESSIONS);
@@ -1113,7 +1097,7 @@ function imapLogin(email,pass){
     .then(function(r){return r.json();})
     .then(function(d){if(d&&d.error){var e=new Error(d.error); e.needAppPassword=d.needAppPassword; e.appPassword=d.appPassword; e.code=d.code; throw e;} return d;});
 }
-function apiLogin(email,pass){
+function apiLogin(email,pass,retried){
   email=String(email||'').trim();
   /* An address that already has a stored session keeps that session's
      path: the stored account type decides, not the domain. That is what
@@ -1122,6 +1106,13 @@ function apiLogin(email,pass){
      side by side under the same address. */
   var key = SESSIONS[email] ? email : (SESSIONS[email+'#oi'] ? email+'#oi' : (SESSIONS[email+'#imap'] ? email+'#imap' : ''));
   if(key) return acctType(key)==='oi' ? oiLogin(email,pass) : imapLogin(email,pass);
+  var dom=oiDomainOf(email);
+  if(!retried && dom && dom!=='bjvfi.com' && !isOiDomainName(dom) && /\.bjvfi\.com$/.test(dom)){
+    /* A bjvfi.com subdomain this device has never heard of: the owner
+       may have added it in Admin since the list last refreshed. Read
+       the list once more before deciding it belongs to the IMAP path. */
+    return refreshOiDomains().then(function(){ return apiLogin(email,pass,true); });
+  }
   if(isOiEmail(email)) return oiLogin(email,pass);
   if(isRootDomainEmail(email)){
     /* A fresh @bjvfi.com sign-in belongs to OpenInbox now. If OpenInbox
@@ -1453,6 +1444,29 @@ function renderAdmList(users){
     list.appendChild(p);
   }
 }
+function sendingStateText(pd){
+  if(!pd) return '';
+  if(pd.status==='verified') return ' · Sending ready';
+  if(pd.status==='pending') return ' · Sending: waiting for Brevo';
+  return ' · Sending not ready';
+}
+function renderCreatePills(domains){
+  var wrap=document.getElementById('create-domains');
+  if(!wrap) return;
+  var names=(domains||[]).map(function(d){ return String(d.name||'').toLowerCase(); }).filter(Boolean);
+  if(!names.length) return;
+  if(names.indexOf(CREATE_DOMAIN)<0) CREATE_DOMAIN = names.indexOf('mails.bjvfi.com')>-1 ? 'mails.bjvfi.com' : names[0];
+  wrap.innerHTML='';
+  names.forEach(function(n){
+    var b=document.createElement('button');
+    b.type='button';
+    b.setAttribute('data-domain', n);
+    if(n===CREATE_DOMAIN) b.className='picked';
+    b.textContent='@'+n;
+    wrap.appendChild(b);
+  });
+  document.getElementById('create-suffix').textContent='@'+CREATE_DOMAIN;
+}
 function loadAdminPage(){
   ADM_TARGET=null;
   document.getElementById('adm-edit').hidden=true;
@@ -1463,20 +1477,28 @@ function loadAdminPage(){
   var loading=document.createElement('div'); loading.className='set-row'; loading.textContent='Loading';
   card.appendChild(loading);
   return oiFetch(currentAccountId,'/admin/domains').then(function(domains){
-    card.innerHTML='';
-    (domains||[]).forEach(function(d){
-      var row=document.createElement('div'); row.className='set-row';
-      row.appendChild(document.createTextNode(d.name||''));
-      var v=document.createElement('span'); v.className='val';
-      var n=d.addresses||0;
-      v.textContent=n+' address'+(n===1?'':'es');
-      row.appendChild(v);
-      card.appendChild(row);
+    renderCreatePills(domains);
+    refreshOiDomains();
+    return oiFetch(currentAccountId,'/admin/providers').catch(function(){ return null; }).then(function(providers){
+      var sendByName={};
+      (providers||[]).forEach(function(p){
+        (p.domains||[]).forEach(function(pd){ if(pd && pd.name) sendByName[String(pd.name).toLowerCase()]=pd; });
+      });
+      card.innerHTML='';
+      (domains||[]).forEach(function(d){
+        var row=document.createElement('div'); row.className='set-row';
+        row.appendChild(document.createTextNode(d.name||''));
+        var v=document.createElement('span'); v.className='val';
+        var n=d.addresses||0;
+        v.textContent=n+' address'+(n===1?'':'es')+sendingStateText(sendByName[String(d.name||'').toLowerCase()]);
+        row.appendChild(v);
+        card.appendChild(row);
+      });
+      if(!card.children.length){
+        var r=document.createElement('div'); r.className='set-row'; r.textContent='No domains connected.';
+        card.appendChild(r);
+      }
     });
-    if(!card.children.length){
-      var r=document.createElement('div'); r.className='set-row'; r.textContent='No domains connected.';
-      card.appendChild(r);
-    }
   }).catch(function(){}).then(function(){
     return oiFetch(currentAccountId,'/admin/users');
   }).then(function(users){
@@ -1890,15 +1912,6 @@ function saveAvStore(){try{localStorage.setItem('bjvfi_mail_avatars',JSON.string
 var THSTORE={};
 try{var ths=localStorage.getItem('bjvfi_mail_thumbs'); if(ths) THSTORE=JSON.parse(ths)||{};}catch(e){}
 function saveThStore(){try{localStorage.setItem('bjvfi_mail_thumbs',JSON.stringify(THSTORE));}catch(e){}}
-/* Finish the contact@ cleanup above: the removed IMAP entry's cached
-   previews go too (thumbs are keyed acctId|box|uid). The avatar store
-   is keyed by sender address, not by account, so it holds nothing
-   belonging to the removed entry. */
-if(STALE_CONTACT_IMAP_KEY){
-  var _spk=STALE_CONTACT_IMAP_KEY+'|', _spc=false;
-  Object.keys(THSTORE).forEach(function(k){ if(k.indexOf(_spk)===0){ delete THSTORE[k]; _spc=true; } });
-  if(_spc) saveThStore();
-}
 function thumbKey(acctId, box, uid){ return acctId+'|'+box+'|'+uid; }
 function cacheThumb(m){
   if(!m.thumb || m.thumb.length>180000) return;
@@ -4540,8 +4553,16 @@ function createLocalPart(v){
   if(at>-1) v=v.slice(0,at);
   /* A full address typed in letter by letter loses its @ to the live
      cleanup above and leaves the domain stuck to the name; strip a
-     trailing copy of any of the domains too, so the name alone wins. */
-  v=v.replace(/((mails|mail)\.)?bjvfi\.com$/,'');
+     trailing copy of any of the system's domains too, so the name
+     alone wins. The list is the dynamic one (OI_DOMAINS), so a
+     domain the owner added in Admin is stripped the same way. */
+  var doms=OI_DOMAINS.slice().sort(function(a,b){ return b.length-a.length; });
+  for(var i=0;i<doms.length;i++){
+    var d=doms[i];
+    if(v===d){ v=''; break; }
+    if(v.slice(-(d.length+1))==='.'+d){ v=v.slice(0,-(d.length+1)); break; }
+    if(v.length>d.length && v.slice(-d.length)===d){ v=v.slice(0,-d.length); break; }
+  }
   return v.trim();
 }
 document.getElementById('create-local').addEventListener('input', function(){
@@ -4568,6 +4589,34 @@ document.getElementById('create-mailbox-btn').addEventListener('click', function
   }).catch(function(er){
     btn.disabled=false;
     err.textContent=cleanErr(er);
+  });
+});
+document.getElementById('sub-label').addEventListener('input', function(){
+  var v=this.value.toLowerCase().replace(/[^a-z0-9-]/g,'');
+  if(v!==this.value) this.value=v;
+});
+document.getElementById('sub-add-btn').addEventListener('click', function(){
+  var err=document.getElementById('sub-err');
+  var msg=document.getElementById('sub-msg');
+  err.textContent=''; msg.textContent='';
+  var label=document.getElementById('sub-label').value.trim().toLowerCase().replace(/\.bjvfi\.com$/,'');
+  if(!label){ err.textContent='Type the name for the new subdomain.'; document.getElementById('sub-label').focus(); return; }
+  var btn=this; btn.disabled=true; btn.textContent='Adding';
+  oiFetch(currentAccountId,'/admin/subdomains',{method:'POST',body:{label:label}}).then(function(res){
+    btn.disabled=false; btn.textContent='Add subdomain';
+    document.getElementById('sub-label').value='';
+    var full=(res&&res.name)||(label+'.bjvfi.com');
+    refreshOiDomains();
+    return loadAdminPage().then(function(){
+      var s=(res&&res.sending)||{};
+      if(s.status && s.status!=='verified'){
+        msg.textContent=full+' is added and can receive mail now. Sending is not ready yet'+(s.message?': '+s.message:'')+'.';
+      }
+      toast(full+' added');
+    });
+  }).catch(function(er){
+    btn.disabled=false; btn.textContent='Add subdomain';
+    err.textContent=cleanErr(er).replace(/^label:\s*/,'');
   });
 });
 document.getElementById('add-account-btn').addEventListener('click', function(){
@@ -5111,6 +5160,7 @@ buildAccounts();
   applyAppearance();
   applyAccent();
   applyTextSize();
+  refreshOiDomains();
   document.getElementById('stay-val').textContent=stayOptions[stayIdx];
   document.getElementById('sig-text').value=signatureText;
   document.getElementById('sig-val').textContent=signatureText?signatureText.split('\n')[0].slice(0,22):'None';
