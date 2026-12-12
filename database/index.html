@@ -239,6 +239,8 @@
   #loginView .scroll{display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:100%;}
   .loginpanel{width:100%; max-width:340px; margin:0;}
   .msgfilters{padding:0 16px 12px;}
+  .ownsend{margin:0 16px 12px;}
+  #msgView.thread-open .ownsend{display:none;}
   .bigpill{position:relative;}
   .badge{
     flex:none; margin-left:2px;
@@ -272,6 +274,7 @@
     .homeactions{gap:8px; margin-top:16px;}
     .mtop{padding:12px 12px 8px; gap:8px;}
     .msgfilters{padding:0 12px 8px;}
+    .ownsend{margin:0 12px 8px;}
     #msgFilters{gap:6px;}
     #msgFilters .pill{padding:5px 10px; font-size:.72rem; gap:4px;}
     .filters{gap:6px;}
@@ -351,6 +354,16 @@
       <button class="pill sel" type="button" data-mf="all">All · <span id="mfAll">0</span></button>
       <button class="pill" type="button" data-mf="unseen">Not seen · <span id="mfUnseen">0</span></button>
       <button class="pill" type="button" data-mf="toreply">To reply · <span id="mfToReply">0</span></button>
+    </div>
+    <div class="sent-compose ownsend" id="ownSend">
+      <div class="nm">Send to your own number</div>
+      <input class="inp" id="ownName" type="text" placeholder="Name (optional)" autocomplete="off">
+      <input class="inp" id="ownPhone" type="tel" placeholder="Phone number" autocomplete="off" inputmode="tel">
+      <input class="inp" id="ownMsg" type="text" placeholder="Message" autocomplete="off">
+      <div class="acts">
+        <button class="pill goldsel" id="ownSendBtn" type="button">Send</button>
+        <span class="statusline" id="ownSendStatus"></span>
+      </div>
     </div>
     <div class="msgwrap" id="msgWrap">
       <div class="tlist" id="threadList"></div>
@@ -1196,6 +1209,57 @@ document.getElementById("threadBackBtn").addEventListener("click", function(){
   document.getElementById("msgWrap").classList.remove("showthread");
   document.getElementById("msgView").classList.remove("thread-open");
 });
+
+/* Send to your own number: a number and message typed in by hand go
+   through the bridge POST /send-number with the same key header as the
+   other sends. Only an ok from the Worker counts as sent. */
+var ownSending = false;
+async function sendOwnNumber(){
+  if (ownSending) return;
+  var nameInp = document.getElementById("ownName");
+  var phoneInp = document.getElementById("ownPhone");
+  var msgInp = document.getElementById("ownMsg");
+  var btn = document.getElementById("ownSendBtn");
+  var stat = document.getElementById("ownSendStatus");
+  var name = nameInp.value.trim();
+  var phone = phoneInp.value.trim();
+  var text = msgInp.value.trim();
+  function fail(m){ stat.textContent = m; stat.classList.add("err"); }
+  stat.textContent = "";
+  stat.classList.remove("err");
+  if (phone.replace(/\D/g, "").length < 10){ fail("Enter a phone number"); phoneInp.focus(); return; }
+  if (!text){ fail("Enter a message"); msgInp.focus(); return; }
+  if (textConfigured !== true){ fail("Texting not set up yet"); return; }
+  if (!textKey()){ fail("Texting locked"); return; }
+  ownSending = true;
+  btn.disabled = true;
+  btn.textContent = "Sending";
+  var j = null, status = 0;
+  try {
+    var r = await fetch(TEXT_API + "/send-number", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Text-Key": textKey() },
+      body: JSON.stringify({ to: phone, body: text, name: name })
+    });
+    status = r.status;
+    j = await r.json().catch(function(){ return null; });
+  } catch(e){ j = null; }
+  ownSending = false;
+  btn.disabled = false;
+  btn.textContent = "Send";
+  if (j && j.ok){
+    msgInp.value = "";
+    stat.textContent = "Sent to " + phone;
+  } else if (status === 401){
+    fail("Texting locked");
+  } else if (j && j.error === "not configured"){
+    fail("Texting not set up yet");
+  } else {
+    fail((j && j.error) ? j.error : "Send failed");
+  }
+}
+document.getElementById("ownSendBtn").addEventListener("click", sendOwnNumber);
+document.getElementById("ownMsg").addEventListener("keydown", function(e){ if (e.key === "Enter") sendOwnNumber(); });
 
 /* View switching */
 function showView(id){
