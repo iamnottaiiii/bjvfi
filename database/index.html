@@ -363,6 +363,7 @@
       <input class="inp" id="ownMsg" type="text" placeholder="Message" autocomplete="off">
       <div class="acts">
         <button class="pill goldsel" id="ownSendBtn" type="button">Send</button>
+        <button class="pill" id="ownCallBtn" type="button">Call</button>
         <span class="statusline" id="ownSendStatus"></span>
       </div>
     </div>
@@ -375,9 +376,11 @@
             <div class="nm" id="threadName"></div>
             <div class="sub" id="threadSub"></div>
           </div>
+          <button class="pill" id="threadCallBtn" type="button">Call</button>
           <a class="pill" id="threadSite" href="#" target="_blank" rel="noopener">Site</a>
           <button class="pill" id="threadDeleteBtn" type="button" style="color:var(--red);">Delete</button>
         </div>
+        <div class="statusline hidden" id="threadCallStatus" style="padding:0 16px 10px;"></div>
         <div class="msgs" id="threadMsgs"></div>
         <div class="attach-tray" id="attachTray" aria-live="polite"></div>
         <div class="inrow">
@@ -847,6 +850,7 @@ async function loadReplies(){
    wording by the slug's position inside its send chunk. */
 var THREADS = [];
 var curThread = -1;
+var callStatusKey = "";
 var msgFilter = "all";
 var TSTATE_KEY = "bjvfi_database_threads_v1";
 var MYMSG_KEY = "bjvfi_database_mymsgs_v1";
@@ -1041,11 +1045,20 @@ function renderThread(){
     document.getElementById("threadSub").textContent = "";
     document.getElementById("threadSite").style.display = "none";
     document.getElementById("threadDeleteBtn").style.display = "none";
+    document.getElementById("threadCallBtn").style.display = "none";
     box.innerHTML = "";
     renderAttachTray();
     return;
   }
   document.getElementById("threadDeleteBtn").style.display = "";
+  document.getElementById("threadCallBtn").style.display = "";
+  if (callStatusKey !== th.key){
+    callStatusKey = th.key;
+    var callStat = document.getElementById("threadCallStatus");
+    callStat.textContent = "";
+    callStat.classList.add("hidden");
+    callStat.classList.remove("err");
+  }
   document.getElementById("threadName").textContent = th.name;
   document.getElementById("threadSub").textContent = (th.cat ? th.cat + " · " : "") + (th.phone || "");
   var site = document.getElementById("threadSite");
@@ -1351,6 +1364,63 @@ async function sendOwnNumber(){
 }
 document.getElementById("ownSendBtn").addEventListener("click", sendOwnNumber);
 document.getElementById("ownMsg").addEventListener("keydown", function(e){ if (e.key === "Enter") sendOwnNumber(); });
+
+/* Calling: the bridge rings your phone first, and picking up connects
+   you to the number. Same key header and plain errors as the sends. */
+var callStarting = false;
+async function startBridgeCall(to, name, btn, stat){
+  if (callStarting) return;
+  function fail(m){ stat.textContent = m; stat.classList.add("err"); stat.classList.remove("hidden"); }
+  stat.textContent = "";
+  stat.classList.remove("err");
+  if (String(to || "").replace(/\D/g, "").length < 10){ fail("Enter a phone number"); return; }
+  if (textConfigured !== true){ fail("Texting not set up yet"); return; }
+  if (!textKey()){ fail("Texting locked"); return; }
+  callStarting = true;
+  btn.disabled = true;
+  btn.textContent = "Calling";
+  var j = null, status = 0;
+  try {
+    var r = await fetch(TEXT_API + "/call", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Text-Key": textKey() },
+      body: JSON.stringify({ to: to, name: name || "" })
+    });
+    status = r.status;
+    j = await r.json().catch(function(){ return null; });
+  } catch(e){ j = null; }
+  callStarting = false;
+  btn.disabled = false;
+  btn.textContent = "Call";
+  if (j && j.ok){
+    stat.textContent = "Calling your phone first. Pick up to connect.";
+    stat.classList.remove("hidden");
+  } else if (status === 401){
+    fail("Texting locked");
+  } else if (j && j.error === "not configured"){
+    fail("Texting not set up yet");
+  } else {
+    fail((j && j.error) ? j.error : "Call failed");
+  }
+}
+document.getElementById("threadCallBtn").addEventListener("click", function(){
+  var th = THREADS[curThread];
+  if (!th) return;
+  callStatusKey = th.key;
+  startBridgeCall(th.phone || "", th.name || "", this, document.getElementById("threadCallStatus"));
+});
+document.getElementById("ownCallBtn").addEventListener("click", function(){
+  var phoneInp = document.getElementById("ownPhone");
+  var phone = phoneInp.value.trim();
+  if (phone.replace(/\D/g, "").length < 10){
+    var stat = document.getElementById("ownSendStatus");
+    stat.textContent = "Enter a phone number";
+    stat.classList.add("err");
+    phoneInp.focus();
+    return;
+  }
+  startBridgeCall(phone, document.getElementById("ownName").value.trim(), this, document.getElementById("ownSendStatus"));
+});
 
 /* View switching */
 function showView(id){
