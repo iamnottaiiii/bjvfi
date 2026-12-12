@@ -1394,6 +1394,7 @@ document.getElementById("ownMsg").addEventListener("keydown", function(e){ if (e
    SDK file loads only after sign-in, from beside this page. */
 var voiceDevice = null;
 var voiceReady = false;
+var voiceError = "";
 var voiceInitPromise = null;
 var activeCall = null;
 var callTimerId = null;
@@ -1417,7 +1418,7 @@ async function fetchVoiceToken(){
     body: "{}"
   });
   var j = await r.json().catch(function(){ return null; });
-  if (!r.ok || !j || !j.ok || !j.token) throw new Error((j && j.error) || "voice token failed");
+  if (!r.ok || !j || !j.ok || !j.token) throw new Error("token failed (" + r.status + ((j && j.error) ? ", " + j.error : "") + ")");
   return j.token;
 }
 function initVoice(){
@@ -1425,12 +1426,15 @@ function initVoice(){
   if (voiceDevice && voiceReady) return Promise.resolve(true);
   if (voiceInitPromise) return voiceInitPromise;
   voiceInitPromise = (async function(){
+    var step = "sdk load failed";
     try {
       await loadVoiceSdk();
+      step = "token failed";
       var token = await fetchVoiceToken();
+      step = "register failed";
       if (voiceDevice){ try { voiceDevice.destroy(); } catch(e){} voiceDevice = null; }
       var device = new Twilio.Device(token, {
-        codecPreferences: [Twilio.Device.Codec.Opus, Twilio.Device.Codec.PCMU],
+        codecPreferences: ["opus", "pcmu"],
         logLevel: 1
       });
       voiceDevice = device;
@@ -1446,9 +1450,12 @@ function initVoice(){
       device.on("incoming", function(call){ onIncomingCall(call); });
       await device.register();
       voiceReady = true;
+      voiceError = "";
       return true;
     } catch(e){
       voiceReady = false;
+      voiceError = (e && e.message && /^(token failed|sdk load failed)/.test(e.message)) ? e.message
+        : step + ((e && e.message) ? ": " + e.message : "");
       return false;
     } finally {
       voiceInitPromise = null;
@@ -1563,7 +1570,7 @@ async function startPageCall(to, name, btn, stat){
     btn.disabled = false;
     btn.textContent = "Call";
     hideCallUi();
-    fail("Calling not ready. Try again.");
+    fail("Calling not ready" + (voiceError ? ": " + voiceError : ". Try again."));
     return;
   }
   if (!(await ensureMic())){
