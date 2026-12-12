@@ -160,10 +160,10 @@
   .row.swiping{transition:none!important;cursor:grabbing}
   .row.animating{transition:clip-path .38s cubic-bezier(.34,1.45,.64,1)}
   .ava-wrap{position:relative;flex:0 0 52px;width:52px;height:52px}
-  /* The thread message count sits under the avatar icon, in
-     the avatar column, not on the date side (Michae,
-     2026-12-11). */
-  .ava-col{flex:0 0 52px;width:52px;display:flex;flex-direction:column;align-items:center;gap:5px}
+  /* The minimized thread message count sits as a badge on the
+     bottom right corner of the avatar icon, not directly under
+     it and not on the date side (Michae, 2026-12-11). */
+  .ava-wrap.has-count .ava-badge{right:auto;left:-1px}
   /* No-photo fallback (Michae, 2026-12-03, late): no circle, no fill,
      no initials. The bare profile glyph is drawn in the main
      foreground color and blends with whatever surface it sits on;
@@ -635,7 +635,7 @@ html[data-theme="light"] .scrim{background:rgba(20,22,26,.16)}
 .thread-divider{display:flex;align-items:center;gap:0;margin:4px 2px;color:var(--ink2);width:100%;padding:6px 0;cursor:pointer;background:none;border:0;font:inherit;text-align:center}
 .thread-divider::before,.thread-divider::after{content:"";flex:1;height:1px;background:transparent}
 .thread-count{flex:0 0 40px;width:40px;height:40px;border-radius:50%;background:#2b3038;color:var(--ink);font-size:14.5px;font-weight:700;display:flex;align-items:center;justify-content:center;margin:0 10px;box-shadow:var(--shadow)}
-.conv-count{flex:0 0 auto;min-width:21px;height:21px;padding:0 6px;border-radius:999px;background:#2b3038;color:#fff;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.conv-count{position:absolute;right:-2px;bottom:-2px;z-index:2;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#2b3038;color:#fff;font-size:10.5px;line-height:1;font-weight:700;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.18);pointer-events:none}
 #thread-list{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
 #thread-list:empty{display:none}
 .thread-cards{display:flex;flex-direction:column;gap:10px}
@@ -2201,8 +2201,24 @@ var PREFS={};
 try{PREFS=JSON.parse(localStorage.getItem('bjvfi_mail_prefs')||'{}')||{};}catch(e){PREFS={};}
 var groupByTime = PREFS.grouping!==false;
 var notificationsOn = PREFS.notifications!==false;
+var lastSavedNotif = notificationsOn;
 var signatureText = PREFS.sig||'';
 function savePrefs(){
+  /* Stale-instance guard (2026-12-11): two open copies of the app (a
+     Safari tab and the Home Screen app) each hold prefs in memory, and
+     a save from the stale copy used to resurrect an old notifications
+     value, which read as the switch turning itself off. Re-read the
+     stored prefs first: keys this copy does not know are kept, and a
+     notifications value changed elsewhere wins unless this copy is the
+     one changing it right now. */
+  try{
+    var stored=JSON.parse(localStorage.getItem('bjvfi_mail_prefs')||'{}')||{};
+    for(var sk in stored){ if(!(sk in PREFS)) PREFS[sk]=stored[sk]; }
+    if(stored.notifAskDeclined===true) PREFS.notifAskDeclined=true;
+    if(typeof stored.notifications==='boolean' && stored.notifications!==lastSavedNotif && notificationsOn===lastSavedNotif){
+      notificationsOn=stored.notifications;
+    }
+  }catch(e){}
   PREFS.sig=signatureText;
   PREFS.grouping=groupByTime;
   PREFS.notifications=notificationsOn;
@@ -2212,7 +2228,7 @@ function savePrefs(){
   PREFS.textScale=(typeof tsScale!=='undefined'&&tsScale)?tsScale:(PREFS.textScale||1);
   PREFS.background=(typeof bgMode!=='undefined'&&bgMode)?bgMode:(PREFS.background||'plain');
   PREFS.stay=stayOptions[stayIdx];
-  try{localStorage.setItem('bjvfi_mail_prefs',JSON.stringify(PREFS));}catch(e){}
+  try{localStorage.setItem('bjvfi_mail_prefs',JSON.stringify(PREFS)); lastSavedNotif=notificationsOn;}catch(e){}
 }
 
 /* ---------- accounts ---------- */
@@ -3643,8 +3659,8 @@ function render(){
       +'<button class="row'+(m.unread?' unread':'')+(picked?' picked':'')+'" data-id="'+m.id+'" data-uid="'+esc(m.uid==null?'':String(m.uid))+'">'
       +'<span class="row-line" aria-hidden="true"></span>'
       +(selectMode?'<span class="sel-check'+(picked?' on':'')+'">'+(picked?checkSvg:'')+'</span>':'')
-      +'<span class="ava-col"><span class="ava-wrap" data-profile="'+m.id+'"><span class="ava"'+(p.email?' data-avemail="'+esc(p.email)+'"':'')+'>'+AVA_GLYPH+'</span>'
-      +(m.badge?'<span class="ava-badge">'+BADGES[m.badge]+'</span>':'')+'</span>'+countHtml+'</span>'
+      +'<span class="ava-wrap'+(m.convCount>1?' has-count':'')+'" data-profile="'+m.id+'"><span class="ava"'+(p.email?' data-avemail="'+esc(p.email)+'"':'')+'>'+AVA_GLYPH+'</span>'
+      +(m.badge?'<span class="ava-badge">'+BADGES[m.badge]+'</span>':'')+countHtml+'</span>'
       +'<span class="row-main"><span class="row-top"><span class="sender">'+esc(senderText)+'</span>'
       +(m.unread?'<span class="dot"></span>':'')+(hasAtt?'':timeHtml)+'</span>'
       +'<span class="subject" style="display:block">'+esc(m.subject)+'</span>'
@@ -6494,15 +6510,21 @@ buildAccounts();
   function hasOiAccount(){
     return Object.keys(SESSIONS || {}).some(function(id){ return isOiAccount(id); });
   }
+  function oiPushAccounts(){
+    /* Every signed-in own-system account gets this device's endpoint
+       registered under it (2026-12-11 fix). Before, the endpoint was
+       registered under one account only, so mail to any other account
+       on the same phone silently never notified. The server now keys
+       subscriptions by (account, endpoint), so one endpoint can serve
+       them all. */
+    return Object.keys(SESSIONS||{}).filter(function(id){
+      return isOiAccount(id) && oiToken(id);
+    });
+  }
   function oiPushEmail(){
-    /* Push subscriptions attach to one OpenInbox account: the current
-       one when it is an OpenInbox account, else the first stored one.
-       (OpenInbox keys a subscription by its endpoint, so one device
-       endpoint follows the account it subscribed under most recently.) */
-    if(currentAccountId && isOiAccount(currentAccountId) && oiToken(currentAccountId)) return currentAccountId;
-    var ids=Object.keys(SESSIONS||{});
-    for(var i=0;i<ids.length;i++){ if(isOiAccount(ids[i]) && oiToken(ids[i])) return ids[i]; }
-    return '';
+    var ids=oiPushAccounts();
+    if(currentAccountId && ids.indexOf(currentAccountId)>-1) return currentAccountId;
+    return ids[0]||'';
   }
   var pushBusy = false;
   /* A subscription only answers to the VAPID key it was made with, and
@@ -6536,6 +6558,7 @@ buildAccounts();
     if(!hasOiAccount()) return;
     var em = oiPushEmail();
     if(!em) return;
+    var pushAccts = oiPushAccounts();
     pushBusy = true;
     var regRef = null;
     navigator.serviceWorker.register('sw.js').catch(function(){ return null; })
@@ -6559,7 +6582,9 @@ buildAccounts();
            did not make it): retire the old endpoint on the server and
            in the browser, then subscribe under the current key. */
         var oldEp = sub.endpoint;
-        return oiFetch(em, '/push/unsubscribe', { method: 'POST', body: { endpoint: oldEp } }).catch(function(){})
+        return Promise.all(pushAccts.map(function(id){
+          return oiFetch(id, '/push/unsubscribe', { method: 'POST', body: { endpoint: oldEp } }).catch(function(){});
+        }))
           .then(function(){ return sub.unsubscribe().catch(function(){ return false; }); })
           .then(replace);
       });
@@ -6567,18 +6592,19 @@ buildAccounts();
     .then(function(held){
       pushBusy = false;
       if(!held || !held.sub) return;
-      var ep = held.sub.endpoint, sentEp = '', sentKey = '';
-      try{
-        sentEp = localStorage.getItem('bjvfi_mail_push_ep') || '';
-        sentKey = localStorage.getItem('bjvfi_mail_push_key') || '';
-      }catch(e){}
-      if(!held.fresh && sentEp === ep && sentKey === held.key) return;
-      return oiFetch(em, '/push/subscribe', { method: 'POST', body: held.sub.toJSON() }).then(function(){
+      var ep = held.sub.endpoint;
+      /* Always re-POST, under every signed-in own-system account: the
+         server refreshes updated_at, prunes stale duplicates, and a
+         newly signed-in account starts notifying without waiting for
+         a key change. The old dedupe made server freshness fiction. */
+      return Promise.all(pushAccts.map(function(id){
+        return oiFetch(id, '/push/subscribe', { method: 'POST', body: held.sub.toJSON() }).catch(function(){});
+      })).then(function(){
         try{
           localStorage.setItem('bjvfi_mail_push_ep', ep);
           localStorage.setItem('bjvfi_mail_push_key', held.key);
         }catch(e){}
-      }).catch(function(){});
+      });
     })
     .catch(function(){ pushBusy = false; });
   }
@@ -6589,8 +6615,9 @@ buildAccounts();
     }).then(function(sub){
       if(!sub) return;
       var ep = sub.endpoint;
-      var em=oiPushEmail();
-      if(em && SESSIONS[em]) oiFetch(em,'/push/unsubscribe', { method: 'POST', body: { endpoint: ep } }).catch(function(){});
+      oiPushAccounts().forEach(function(id){
+        oiFetch(id,'/push/unsubscribe', { method: 'POST', body: { endpoint: ep } }).catch(function(){});
+      });
       try{ localStorage.removeItem('bjvfi_mail_push_ep'); localStorage.removeItem('bjvfi_mail_push_key'); }catch(e){}
       return sub.unsubscribe();
     }).catch(function(){});
@@ -6619,8 +6646,16 @@ buildAccounts();
     if(s.provider === 'Google') return false;
     return true;
   }
+  function isGoogleAcct(id){
+    var s = SESSIONS[id];
+    return !!(s && s.token && !isOiAccount(id) && s.provider === 'Google');
+  }
+  /* Accounts the relay watches while the app is closed: IMAP by
+     password session, Gmail by the stored Google refresh token
+     (2026-12-11: Gmail had no closed-app push at all before). */
+  function isWatchAcct(id){ return isImapAcct(id) || isGoogleAcct(id); }
   function imapAcctIds(){
-    return Object.keys(SESSIONS || {}).filter(isImapAcct);
+    return Object.keys(SESSIONS || {}).filter(isWatchAcct);
   }
   var watchRegP = null;
   function getWatchReg(){
@@ -6715,7 +6750,7 @@ buildAccounts();
     if(!notificationsOn) return;
     if(window.Notification && Notification.permission !== 'granted') return;
     var id = currentAccountId;
-    if(!id || !isImapAcct(id)) return;
+    if(!id || !isWatchAcct(id)) return;
     api('watch_status', {}, SESSIONS[id].token).then(function(d){
       if(!d || currentAccountId !== id) return;
       var vv = document.getElementById('notif-val');
@@ -6727,13 +6762,13 @@ buildAccounts();
   }
   var _removeAccountW = removeAccount;
   removeAccount = function(id){
-    if(id && isImapAcct(id)) watchUnregister(id);
+    if(id && isWatchAcct(id)) watchUnregister(id);
     return _removeAccountW(id);
   };
   var signoutBtnW = document.getElementById('signout-btn');
   if(signoutBtnW) signoutBtnW.addEventListener('click', function(){
     var id = currentAccountId;
-    if(id && isImapAcct(id)) watchUnregister(id);
+    if(id && isWatchAcct(id)) watchUnregister(id);
   }, true);
 
   /* ---------- the Settings Notifications control ----------
@@ -6758,16 +6793,26 @@ buildAccounts();
     return { ios: ios, standalone: standalone, hasApi: hasApi, needsHomeScreen: ios && !standalone };
   }
   function notifState(){
+    /* The row tells the truth about intent and this container
+       separately (2026-12-11): 'off' is only a real off. Pref on but
+       permission not granted here (a fresh Home Screen container, a
+       new tab) reads 'allow', and a browser-level block reads
+       'blocked'. Neither is written into the pref. */
     var env = notifEnv();
     if(env.needsHomeScreen || !env.hasApi) return 'unavailable';
-    if(Notification.permission !== 'granted') return 'off';
-    return notificationsOn ? 'on' : 'off';
+    if(!notificationsOn) return 'off';
+    if(Notification.permission === 'granted') return 'on';
+    if(Notification.permission === 'denied') return 'blocked';
+    return 'allow';
   }
   function refreshNotifRow(){
     var v = document.getElementById('notif-val');
     if(!v) return;
     var s = notifState();
-    v.textContent = s === 'on' ? 'On' : (s === 'off' ? 'Off' : 'Not available here');
+    v.textContent = s === 'on' ? 'On'
+      : s === 'allow' ? 'Allow on this device'
+      : s === 'blocked' ? 'Blocked on this device'
+      : s === 'off' ? 'Off' : 'Not available here';
     /* Opening Settings is also a healing moment: if notifications are
        on, re-run the OpenInbox push sync so a subscription left stale
        by a server key rotation is replaced here, not just at boot. */
@@ -6780,7 +6825,9 @@ buildAccounts();
     if(env.needsHomeScreen){ toast('Add this page to your Home Screen to get notifications'); return; }
     if(!env.hasApi){ toast('Notifications are not available in this browser'); return; }
     if(Notification.permission === 'denied'){
-      notificationsOn = false; savePrefs(); refreshNotifRow();
+      /* A browser block is not his off switch: never write the pref
+         off for it, or allowing later in settings still reads Off. */
+      refreshNotifRow();
       toast('Notifications are blocked, allow them in your browser settings');
       return;
     }
@@ -6802,8 +6849,9 @@ buildAccounts();
         notificationsOn = true; savePrefs(); pushSync(); watchSync();
         toast('Notifications on');
       } else {
-        notificationsOn = false; savePrefs();
-        toast('Notifications off');
+        /* Dismissed or refused ask: the pref stays as he set it. The
+           row shows Allow or Blocked on this device, not Off. */
+        toast('Notifications not allowed on this device');
       }
       refreshNotifRow(); syncTitle();
     }
@@ -6830,6 +6878,84 @@ buildAccounts();
   };
   if(notificationsOn) setTimeout(pushSync, 1200);
   if(notificationsOn) setTimeout(watchSync, 1700);
+
+  /* Another open copy changed the prefs: adopt the truth here instead
+     of overwriting it on the next save. */
+  window.addEventListener('storage', function(e){
+    if(e.key !== 'bjvfi_mail_prefs' || !e.newValue) return;
+    try{
+      var p = JSON.parse(e.newValue) || {};
+      if(typeof p.notifications === 'boolean'){
+        notificationsOn = p.notifications;
+        lastSavedNotif = p.notifications;
+      }
+      if(p.notifAskDeclined === true) PREFS.notifAskDeclined = true;
+      refreshNotifRow();
+    }catch(err){}
+  });
+  /* Keep server subscriptions fresh and self-healing while the app
+     lives: re-register on return to the app and every few hours.
+     watchSync re-registering is also what recreates a watch record
+     that vanished server-side, with no silent deletion path. */
+  document.addEventListener('visibilitychange', function(){
+    if(document.hidden || !notificationsOn) return;
+    pushSync(); watchSync();
+  });
+  setInterval(function(){
+    if(!notificationsOn) return;
+    pushSync(); watchSync();
+  }, 6 * 3600 * 1000);
+  /* The service worker resubscribes on pushsubscriptionchange and
+     tells open copies; re-register the new endpoint everywhere. */
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.addEventListener('message', function(e){
+      var d = e.data || {};
+      if(d.type === 'push-subscription-changed'){ pushSync(); watchSync(); }
+      if(d.type === 'open-thread') openThreadDeepLink(d.threadId, d.account);
+    });
+  }
+  /* A notification tap lands here: switch to that account if needed,
+     load the inbox, and open the thread the notification named. */
+  function openThreadDeepLink(threadId, account){
+    if(threadId == null || threadId === '') return;
+    var targetId = '';
+    if(account){
+      var want = String(account).toLowerCase();
+      Object.keys(SESSIONS || {}).forEach(function(id){
+        if(acctEmailOf(id).toLowerCase() === want) targetId = id;
+      });
+    }
+    var go = function(){
+      loadBox('inbox', true).then(function(){
+        var rows = groupConversations(MESSAGES.filter(function(m){ return m.box === 'inbox'; }));
+        for(var i = 0; i < rows.length; i++){
+          var m = rows[i];
+          if(String(m.uid) === String(threadId) ||
+             m.convKey === 'oi:' + threadId ||
+             m.convKey === 'g:' + threadId ||
+             String(m.gmailThreadId || '') === String(threadId)){
+            openMessage(m.id, m);
+            return;
+          }
+        }
+        show('list');
+      }).catch(function(){});
+    };
+    if(targetId && targetId !== currentAccountId){
+      switchAccount(targetId);
+      setTimeout(go, 400);
+    } else if(currentAccountId){
+      go();
+    }
+  }
+  try{
+    var deepQ = new URLSearchParams(location.search);
+    if(deepQ.get('thread')){
+      var deepThread = deepQ.get('thread'), deepAcct = deepQ.get('account') || '';
+      history.replaceState(null, '', location.pathname);
+      setTimeout(function(){ openThreadDeepLink(deepThread, deepAcct); }, 1600);
+    }
+  }catch(e){}
 
   /* ---------- Sender spam filtering for IMAP accounts ----------
      Spam means the sender does not come back (Michae's rule). OpenInbox
