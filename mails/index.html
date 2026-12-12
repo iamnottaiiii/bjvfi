@@ -6966,6 +6966,132 @@ buildAccounts();
     }
   }catch(e){}
 
+  /* ---------- The turn-on ask (Michae, 2026-12-11) ----------
+     "Make sure the notification ask the person to put it on whenever
+     it is off." Whenever notifications are off in any real sense (the
+     pref off, permission not granted in this container, blocked, or
+     granted with no live subscription), one plain ask sits above the
+     dock with a Turn on action that runs the real permission and
+     subscribe flow. It never blocks the mailbox: no modal, no wall,
+     mail stays usable behind and around it. Dismissing hides it for
+     this visit only; while notifications stay off it asks again on a
+     later open. Truly on (granted with a live subscription) never
+     shows it. Where this container cannot grant (an iPhone browser
+     tab), the words say honestly what to do instead. */
+  var notifAskEl = null;
+  function notifAskDismissed(){
+    try{ return sessionStorage.getItem('bjvfi_notif_ask_dismissed') === '1'; }catch(e){ return false; }
+  }
+  function buildNotifAsk(){
+    if(notifAskEl) return notifAskEl;
+    var el = document.createElement('div');
+    el.id = 'notif-ask';
+    el.setAttribute('role', 'status');
+    el.style.cssText = 'position:fixed;left:14px;right:14px;bottom:calc(88px + env(safe-area-inset-bottom));' +
+      'z-index:90;max-width:520px;margin:0 auto;display:flex;align-items:center;gap:12px;' +
+      'background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);' +
+      'border-radius:22px;box-shadow:var(--shadow-lg);padding:14px 16px;color:var(--ink)';
+    el.innerHTML = '<p id="notif-ask-text" style="flex:1;margin:0;font-size:14.5px;line-height:1.45"></p>' +
+      '<button id="notif-ask-on" type="button" style="flex:0 0 auto;background:var(--gold);color:#14161a;' +
+      'border:0;border-radius:999px;padding:10px 16px;font-size:14.5px;font-weight:700;cursor:pointer">Turn on</button>' +
+      '<button id="notif-ask-x" type="button" aria-label="Dismiss" style="flex:0 0 auto;background:transparent;' +
+      'border:0;color:var(--ink);font-size:18px;line-height:1;padding:6px;cursor:pointer">\u00d7</button>';
+    el.hidden = true;
+    document.body.appendChild(el);
+    notifAskEl = el;
+    document.getElementById('notif-ask-x').addEventListener('click', function(){
+      try{ sessionStorage.setItem('bjvfi_notif_ask_dismissed', '1'); }catch(e){}
+      el.hidden = true;
+    });
+    document.getElementById('notif-ask-on').addEventListener('click', function(){
+      notificationsOn = true; savePrefs();
+      var done = function(p){
+        if(p === 'granted'){
+          pushSync(); watchSync();
+          toast('Notifications on');
+          el.hidden = true;
+          setTimeout(refreshNotifAsk, 3000);
+        } else {
+          toast('Notifications not allowed on this device');
+          refreshNotifAsk();
+        }
+        refreshNotifRow(); syncTitle();
+      };
+      if(Notification.permission === 'granted'){ done('granted'); return; }
+      try{
+        var rp = Notification.requestPermission(function(p){ done(p); });
+        if(rp && rp.then) rp.then(function(p){ done(p); }, function(){ done(Notification.permission); });
+      }catch(e){ done(Notification.permission); }
+    });
+    return el;
+  }
+  function showNotifAsk(text, withAction){
+    var el = buildNotifAsk();
+    document.getElementById('notif-ask-text').textContent = text;
+    document.getElementById('notif-ask-on').hidden = !withAction;
+    el.hidden = false;
+  }
+  function hideNotifAsk(){ if(notifAskEl) notifAskEl.hidden = true; }
+  function liveSubscription(){
+    if(!('serviceWorker' in navigator) || !navigator.serviceWorker.getRegistrations){
+      return Promise.resolve(false);
+    }
+    return navigator.serviceWorker.getRegistrations().then(function(regs){
+      return Promise.all(regs.map(function(reg){
+        if(!reg.pushManager) return null;
+        return reg.pushManager.getSubscription().catch(function(){ return null; });
+      })).then(function(subs){
+        return subs.some(function(s){ return !!s; });
+      });
+    }).catch(function(){ return false; });
+  }
+  function refreshNotifAsk(){
+    if(notifAskDismissed()){ hideNotifAsk(); return; }
+    if(!Object.keys(SESSIONS || {}).length){ hideNotifAsk(); return; }
+    /* The company face install sheet is the ask while its
+       notifications section is up. If the sheet is up without that
+       section (permission granted but the pref off, for example), this
+       ask still shows: off is off, and he asked for the ask whenever
+       it is off. An explicit decline in the sheet sets the same
+       visit-dismissed flag this ask uses, so nobody is asked twice
+       in one visit after saying no. */
+    var pop = document.getElementById('install-pop');
+    var popSec = document.getElementById('ip-notif-sec');
+    if(pop && !pop.hidden && popSec && !popSec.hidden){ hideNotifAsk(); return; }
+    var env = notifEnv();
+    if(env.needsHomeScreen){
+      showNotifAsk('Notifications are off. Add this app to your Home Screen, then turn notifications on there.', false);
+      return;
+    }
+    if(!env.hasApi){
+      showNotifAsk('Notifications are not available in this browser.', false);
+      return;
+    }
+    if(!notificationsOn){
+      showNotifAsk('Notifications are off. Turn them on so new mail finds you.', true);
+      return;
+    }
+    if(Notification.permission === 'denied'){
+      showNotifAsk('Notifications are blocked on this device. Allow them in your browser settings.', false);
+      return;
+    }
+    if(Notification.permission !== 'granted'){
+      showNotifAsk('Notifications are off on this device. Turn them on so new mail finds you.', true);
+      return;
+    }
+    liveSubscription().then(function(has){
+      if(has) hideNotifAsk();
+      else if(!notifAskDismissed()){
+        showNotifAsk('Notifications are not reaching this device. Turn them on again.', true);
+      }
+    });
+  }
+  setTimeout(refreshNotifAsk, 2600);
+  setInterval(refreshNotifAsk, 6000);
+  document.addEventListener('visibilitychange', function(){
+    if(!document.hidden) setTimeout(refreshNotifAsk, 600);
+  });
+
   /* ---------- Sender spam filtering for IMAP accounts ----------
      Spam means the sender does not come back (Michae's rule). OpenInbox
      accounts filter on the server and Gmail accounts in the Worker; the
