@@ -354,8 +354,9 @@
       <button class="pill sel" type="button" data-mf="all">All · <span id="mfAll">0</span></button>
       <button class="pill" type="button" data-mf="unseen">Not seen · <span id="mfUnseen">0</span></button>
       <button class="pill" type="button" data-mf="toreply">To reply · <span id="mfToReply">0</span></button>
+      <button class="pill" type="button" id="ownToggleBtn">Own number</button>
     </div>
-    <div class="sent-compose ownsend" id="ownSend">
+    <div class="sent-compose ownsend hidden" id="ownSend">
       <div class="nm">Send to your own number</div>
       <input class="inp" id="ownName" type="text" placeholder="Name (optional)" autocomplete="off">
       <input class="inp" id="ownPhone" type="tel" placeholder="Phone number" autocomplete="off" inputmode="tel">
@@ -375,6 +376,7 @@
             <div class="sub" id="threadSub"></div>
           </div>
           <a class="pill" id="threadSite" href="#" target="_blank" rel="noopener">Site</a>
+          <button class="pill" id="threadDeleteBtn" type="button" style="color:var(--red);">Delete</button>
         </div>
         <div class="msgs" id="threadMsgs"></div>
         <div class="attach-tray" id="attachTray" aria-live="polite"></div>
@@ -521,10 +523,10 @@ function fmtBubbleWhen(t){
 var FILE_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
 
 var WORDINGS = [
-  function(n,u){ return "Hi, this is SiteDesk. We built a website for " + n + " and it is ready to look at: " + u + " No cost to view it. Want a quick walkthrough? Reply STOP to end"; },
-  function(n,u){ return n + ", we made you a website. Take a look here: " + u + " If you like it, we can make it fully yours. From SiteDesk. Reply STOP to end"; },
-  function(n,u){ return "Hello from SiteDesk. A website for " + n + " is already built: " + u + " Have a look and tell us what you think. Reply STOP to end"; },
-  function(n,u){ return "Hi " + n + ", your website preview is live: " + u + " Built by SiteDesk, free to view. Any questions, just reply here. Reply STOP to end"; }
+  function(n,u){ return "Hi, I came across " + n + " Google profile and didn't see a website listed. I build websites for local businesses for $27 a month. I put together a rough initial sketch for you at " + u + ". It's not finished, but it gives you a starting point. What do you think?"; },
+  function(n,u){ return "Hi, I came across " + n + " Google profile and didn't see a website listed. I build websites for local businesses for $27 a month. I put together a rough initial sketch for you at " + u + ". It's not finished, but it gives you a starting point. What do you think?"; },
+  function(n,u){ return "Hi, I came across " + n + " Google profile and didn't see a website listed. I build websites for local businesses for $27 a month. I put together a rough initial sketch for you at " + u + ". It's not finished, but it gives you a starting point. What do you think?"; },
+  function(n,u){ return "Hi, I came across " + n + " Google profile and didn't see a website listed. I build websites for local businesses for $27 a month. I put together a rough initial sketch for you at " + u + ". It's not finished, but it gives you a starting point. What do you think?"; }
 ];
 
 /* Marks and repo sync, through the same data path SiteDesk uses. Marks live
@@ -859,12 +861,15 @@ function buildThreads(arr){
   var byKey = {};
   (arr || []).forEach(function(rep){
     var digits = String(rep.from || "").replace(/\D/g, "");
-    var key = rep.slug ? rep.slug : ("ph:" + digits);
+    var isCustom = !!rep.custom || rep.slug === "custom";
+    var key = (rep.slug && !isCustom) ? rep.slug : ("ph:" + digits);
     var th = byKey[key];
     if (!th){
-      th = byKey[key] = { key: key, slug: rep.slug || "", name: "", cat: "", phone: rep.from || "", msgs: [], latestIn: 0, lastT: 0 };
+      th = byKey[key] = { key: key, slug: rep.slug || "", name: "", cat: "", phone: rep.from || "", msgs: [], latestIn: 0, lastT: 0, custom: isCustom, sentBody: "", sentT: 0 };
       THREADS.push(th);
     }
+    if (isCustom) th.custom = true;
+    if (rep.sentBody && !th.sentBody){ th.sentBody = rep.sentBody; th.sentT = rep.sentT || 0; }
     if (rep.name && !th.name) th.name = rep.name;
     if (rep.cat && !th.cat) th.cat = rep.cat;
     th.msgs.push({ who: "in", text: rep.body || "", t: rep.t || 0 });
@@ -878,12 +883,16 @@ function buildThreads(arr){
       if (!th.phone) th.phone = mk.p || "";
     }
     if (!th.name) th.name = th.phone || "";
-    var mine = (myMsgs[th.key] || []).map(function(m){
+    var mineRaw = (myMsgs[th.key] || []).slice();
+    if (th.custom && myMsgs["custom"] && THREADS.filter(function(x){ return x.custom; }).length === 1) mineRaw = mineRaw.concat(myMsgs["custom"]);
+    var mine = mineRaw.map(function(m){
       return { who: "out", text: m.text || "", t: m.t || 0, atts: m.atts || [], delivered: !!m.delivered, failed: !!m.failed, local: !!m.local, error: m.error || "" };
     });
     var all = th.msgs.concat(mine);
     all.sort(function(a, b){ return (a.t || 0) - (b.t || 0); });
-    if (th.slug){
+    if (th.sentBody){
+      all.unshift({ who: "out", text: th.sentBody, t: th.sentT || (mk ? (mk.t || 0) : 0), sentBubble: true });
+    } else if (th.slug && th.slug !== "custom"){
       var w = mk && typeof mk.w === "number" ? mk.w : 0;
       var url = "bjvfi.com/" + th.slug + "/";
       all.unshift({ who: "out", text: WORDINGS[w % 4](th.name || "", url), t: mk ? (mk.t || 0) : 0, sentBubble: true });
@@ -1031,14 +1040,16 @@ function renderThread(){
     document.getElementById("threadName").textContent = "";
     document.getElementById("threadSub").textContent = "";
     document.getElementById("threadSite").style.display = "none";
+    document.getElementById("threadDeleteBtn").style.display = "none";
     box.innerHTML = "";
     renderAttachTray();
     return;
   }
+  document.getElementById("threadDeleteBtn").style.display = "";
   document.getElementById("threadName").textContent = th.name;
   document.getElementById("threadSub").textContent = (th.cat ? th.cat + " · " : "") + (th.phone || "");
   var site = document.getElementById("threadSite");
-  if (th.slug){
+  if (th.slug && th.slug !== "custom"){
     site.style.display = "";
     site.href = "https://bjvfi.com/" + th.slug + "/";
   } else site.style.display = "none";
@@ -1172,6 +1183,41 @@ async function sendReply(){
   }
   var slug = th.slug || "";
   var cat = th.cat || (slug && sent[slug] ? sent[slug].c || "" : "") || (slug && bizInfo[slug] ? bizInfo[slug].c || "" : "");
+  if ((th.custom || slug === "custom" || !slug) && th.phone){
+    var btnC = document.getElementById("replySendBtn");
+    replySending = true;
+    btnC.disabled = true;
+    btnC.textContent = "Sending";
+    var jC = null, statusC = 0;
+    try {
+      var rC = await fetch(TEXT_API + "/send-number", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Text-Key": textKey() },
+        body: JSON.stringify({ to: th.phone, body: text, name: th.name || "" })
+      });
+      statusC = rC.status;
+      jC = await rC.json().catch(function(){ return null; });
+    } catch(e){ jC = null; }
+    btnC.disabled = false;
+    btnC.textContent = "Send";
+    replySending = false;
+    if (jC && jC.ok){
+      var stC = threadState[th.key] || (threadState[th.key] = {});
+      if (th.latestIn){ stC.ans = th.latestIn; stC.seen = th.latestIn; }
+      saveThreadState();
+      record(
+        { text: text, t: Date.now(), atts: slimAtts, delivered: true },
+        { who: "out", text: text, t: Date.now(), atts: atts, delivered: true }
+      );
+    } else {
+      var errC = statusC === 401 ? "Texting locked" : ((jC && jC.error === "not configured") ? "Texting not set up yet" : ((jC && jC.error) ? jC.error : "Send failed"));
+      record(
+        { text: text, t: Date.now(), atts: slimAtts, delivered: false, failed: true, error: errC },
+        { who: "out", text: text, t: Date.now(), atts: atts, delivered: false, failed: true, error: errC }
+      );
+    }
+    return;
+  }
   if (!slug || !cat){
     record(
       { text: text, t: now, atts: slimAtts, delivered: false, failed: true, error: "Business not matched to a sent text" },
@@ -1209,6 +1255,51 @@ document.getElementById("threadBackBtn").addEventListener("click", function(){
   document.getElementById("msgWrap").classList.remove("showthread");
   document.getElementById("msgView").classList.remove("thread-open");
 });
+
+/* Own number toggle: the send panel stays hidden until its filter row
+   button is tapped, and tapping again hides it. */
+document.getElementById("ownToggleBtn").addEventListener("click", function(){
+  var panel = document.getElementById("ownSend");
+  var show = panel.classList.contains("hidden");
+  panel.classList.toggle("hidden", !show);
+  this.classList.toggle("sel", show);
+});
+
+/* Delete a conversation: removes its stored replies through the bridge,
+   plus this device's copies, and the thread leaves the list at once.
+   Sent marks are not touched. */
+var deletingThread = false;
+async function deleteThread(){
+  var th = THREADS[curThread];
+  if (!th || deletingThread) return;
+  if (!textKey()){ alert("Texting locked"); return; }
+  if (!confirm("Delete this conversation?")) return;
+  deletingThread = true;
+  var j = null;
+  try {
+    var r = await fetch(TEXT_API + "/delete-thread", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Text-Key": textKey() },
+      body: JSON.stringify({ number: th.phone || "", slug: th.slug || "" })
+    });
+    j = await r.json().catch(function(){ return null; });
+  } catch(e){ j = null; }
+  deletingThread = false;
+  if (!j || !j.ok){ alert((j && j.error) ? j.error : "Delete failed"); return; }
+  delete myMsgs[th.key];
+  if (th.custom) delete myMsgs["custom"];
+  saveMyMsgs();
+  delete threadState[th.key];
+  saveThreadState();
+  THREADS.splice(curThread, 1);
+  curThread = -1;
+  document.getElementById("msgWrap").classList.remove("showthread");
+  document.getElementById("msgView").classList.remove("thread-open");
+  refreshMsgStats();
+  renderThreadList();
+  renderThread();
+}
+document.getElementById("threadDeleteBtn").addEventListener("click", deleteThread);
 
 /* Send to your own number: a number and message typed in by hand go
    through the bridge POST /send-number with the same key header as the
