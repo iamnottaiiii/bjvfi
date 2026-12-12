@@ -585,6 +585,16 @@ html[data-theme="light"] .sel-bar{background:rgba(255,255,255,.92)}
 .adm-confirm-text{font-size:14.5px;line-height:1.45;padding:12px 2px 2px;overflow-wrap:anywhere}
 .adm-del-solid{width:100%;height:48px;border-radius:999px;background:var(--del);color:#fff;font-weight:700;font-size:15px;margin-top:10px}
 .adm-cancel{width:100%;height:48px;border-radius:999px;background:var(--glass);color:var(--ink);font-weight:600;font-size:15px;margin-top:8px}
+/* Remove a subdomain (Michae, 2026-12-11): the control sits in the
+   Setup row itself, plain delete-red text with no fill of its own.
+   The confirmation opens flat under the row, in the same language as
+   the account delete confirmation. */
+.adm-domain-name{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;color:var(--ink)}
+.adm-domain-row .val{margin-left:0;color:var(--ink)}
+.adm-domain-remove{flex:0 0 auto;min-height:40px;padding:0 2px;background:transparent;border:0;color:var(--del);font-size:14.5px;font-weight:700;cursor:pointer}
+.adm-domain-confirm{padding:2px 22px 14px;color:var(--ink)}
+.adm-domain-confirm[hidden]{display:none}
+.adm-domain-err{padding:0 22px}
 /* Change password editor in Settings, same field language as the
    account forms. */
 .pw-editor input{width:100%;height:48px;border-radius:12px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;padding:0 13px;outline:0;margin-bottom:8px;color:var(--ink)}
@@ -1793,16 +1803,55 @@ function loadAdminPage(){
         (p.domains||[]).forEach(function(pd){ if(pd && pd.name) sendByName[String(pd.name).toLowerCase()]=pd; });
       });
       card.innerHTML='';
+      var domainErr=document.createElement('p'); domainErr.className='add-err adm-domain-err';
+      card.appendChild(domainErr);
       (domains||[]).forEach(function(d){
-        var row=document.createElement('div'); row.className='set-row';
-        row.appendChild(document.createTextNode(d.name||''));
+        var domainName=String(d.name||'').toLowerCase();
+        var row=document.createElement('div'); row.className='set-row adm-domain-row';
+        var nameEl=document.createElement('span'); nameEl.className='adm-domain-name'; nameEl.textContent=d.name||'';
+        row.appendChild(nameEl);
         var v=document.createElement('span'); v.className='val';
         var n=d.addresses||0;
-        v.textContent=n+' address'+(n===1?'':'es')+sendingStateText(sendByName[String(d.name||'').toLowerCase()]);
+        v.textContent=n+' address'+(n===1?'':'es')+sendingStateText(sendByName[domainName]);
         row.appendChild(v);
         card.appendChild(row);
+        if(!domainName || domainName==='bjvfi.com') return;
+        var confirm=document.createElement('div'); confirm.className='adm-domain-confirm'; confirm.hidden=true;
+        var confirmText=document.createElement('p'); confirmText.className='adm-confirm-text';
+        confirmText.textContent='Remove '+domainName+'? This removes its mail records, routing rules, and Brevo sending setup. It only works when no mailbox or account uses the subdomain. Other records at the name stay.';
+        confirm.appendChild(confirmText);
+        var confirmBtn=document.createElement('button'); confirmBtn.type='button'; confirmBtn.className='adm-del-solid'; confirmBtn.textContent='Remove subdomain';
+        var cancelBtn=document.createElement('button'); cancelBtn.type='button'; cancelBtn.className='adm-cancel'; cancelBtn.textContent='Cancel';
+        confirm.appendChild(confirmBtn);
+        confirm.appendChild(cancelBtn);
+        var removeBtn=document.createElement('button'); removeBtn.type='button'; removeBtn.className='adm-domain-remove'; removeBtn.textContent='Remove';
+        removeBtn.setAttribute('aria-label','Remove '+domainName);
+        removeBtn.addEventListener('click', function(){
+          domainErr.textContent='';
+          card.querySelectorAll('.adm-domain-confirm').forEach(function(x){ x.hidden=true; });
+          confirm.hidden=false;
+        });
+        cancelBtn.addEventListener('click', function(){ confirm.hidden=true; });
+        confirmBtn.addEventListener('click', function(){
+          domainErr.textContent='';
+          confirmBtn.disabled=true; cancelBtn.disabled=true; removeBtn.disabled=true;
+          confirmBtn.textContent='Removing';
+          oiFetch(currentAccountId,'/admin/subdomains/'+d.id,{method:'DELETE'}).then(function(){
+            OI_DOMAINS=OI_DOMAINS.filter(function(x){ return x!==domainName; });
+            try{ localStorage.setItem('bjvfi_mail_oi_domains', JSON.stringify(OI_DOMAINS)); }catch(e){}
+            if(OI_DOMAIN_IDS) delete OI_DOMAIN_IDS[domainName];
+            refreshOiDomains();
+            return loadAdminPage().then(function(){ toast(domainName+' removed'); });
+          }).catch(function(er){
+            confirmBtn.disabled=false; cancelBtn.disabled=false; removeBtn.disabled=false;
+            confirmBtn.textContent='Remove subdomain';
+            domainErr.textContent=cleanErr(er);
+          });
+        });
+        row.appendChild(removeBtn);
+        card.appendChild(confirm);
       });
-      if(!card.children.length){
+      if(!(domains||[]).length){
         var r=document.createElement('div'); r.className='set-row'; r.textContent='No domains connected.';
         card.appendChild(r);
       }
