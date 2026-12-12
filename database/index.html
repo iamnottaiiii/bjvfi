@@ -309,6 +309,15 @@
   .confirmbox{width:100%; max-width:420px; margin:0;}
   .confirm-msg{margin-top:12px; font-size:.86rem; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--field); border-radius:14px; padding:12px 14px;}
   .utilrow{margin-top:12px;}
+  .callwrap{position:fixed; left:0; right:0; bottom:0; z-index:70; display:flex; justify-content:center; padding:14px 14px calc(14px + env(safe-area-inset-bottom)); pointer-events:none;}
+  .callbox{pointer-events:auto; width:100%; max-width:440px; background:var(--panel-strong); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); border-radius:24px; padding:20px; text-align:center; box-shadow:0 18px 44px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.12);}
+  .callbox .cname{font-weight:700; font-size:1.05rem; overflow-wrap:anywhere;}
+  .callbox .cnum{font-size:.85rem; margin-top:3px; overflow-wrap:anywhere;}
+  .callbox .cstate{color:var(--gold); font-size:.85rem; margin-top:10px; min-height:1.2em;}
+  @media (prefers-color-scheme: light){ .callbox .cstate{color:var(--gold-ink);} }
+  .callbox .cacts{display:flex; gap:10px; justify-content:center; margin-top:16px; flex-wrap:wrap;}
+  .callbox .cacts .pill{padding:11px 22px; font-size:.9rem;}
+  .pill.hangup{background:var(--red); color:#2a0d0d; font-weight:700;}
 </style>
 </head>
 <body>
@@ -490,6 +499,19 @@
     </div>
   </div>
 
+</div>
+
+<div id="callWrap" class="callwrap hidden">
+  <div class="callbox">
+    <div class="cname" id="callName"></div>
+    <div class="cnum" id="callNum"></div>
+    <div class="cstate" id="callState"></div>
+    <div class="cacts">
+      <button class="pill goldsel hidden" id="callAnswerBtn" type="button">Answer</button>
+      <button class="pill hidden" id="callMuteBtn" type="button">Mute</button>
+      <button class="pill hangup" id="callHangBtn" type="button">Hang up</button>
+    </div>
+  </div>
 </div>
 <script src="https://bjvfi.com/sitedesk/config.js"></script>
 <script>
@@ -1365,49 +1387,213 @@ async function sendOwnNumber(){
 document.getElementById("ownSendBtn").addEventListener("click", sendOwnNumber);
 document.getElementById("ownMsg").addEventListener("keydown", function(e){ if (e.key === "Enter") sendOwnNumber(); });
 
-/* Calling: the bridge rings your phone first, and picking up connects
-   you to the number. Same key header and plain errors as the sends. */
+/* Calling: in-page softphone. The Twilio Voice SDK runs right here,
+   mic and speaker in this page. Your phone is never rung and never
+   forwarded to. The bridge mints a short lived token behind the same
+   password gate as sends; the business sees the Twilio number. The
+   SDK file loads only after sign-in, from beside this page. */
+var voiceDevice = null;
+var voiceReady = false;
+var voiceInitPromise = null;
+var activeCall = null;
+var callTimerId = null;
+var callStartedAt = 0;
+var callMuted = false;
+
+function loadVoiceSdk(){
+  return new Promise(function(resolve, reject){
+    if (window.Twilio && window.Twilio.Device){ resolve(); return; }
+    var s = document.createElement("script");
+    s.src = "./twilio.min.js";
+    s.onload = function(){ resolve(); };
+    s.onerror = function(){ reject(new Error("sdk load failed")); };
+    document.head.appendChild(s);
+  });
+}
+async function fetchVoiceToken(){
+  var r = await fetch(TEXT_API + "/voice-token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Text-Key": textKey() },
+    body: "{}"
+  });
+  var j = await r.json().catch(function(){ return null; });
+  if (!r.ok || !j || !j.ok || !j.token) throw new Error((j && j.error) || "voice token failed");
+  return j.token;
+}
+function initVoice(){
+  if (!textKey()) return Promise.resolve(false);
+  if (voiceDevice && voiceReady) return Promise.resolve(true);
+  if (voiceInitPromise) return voiceInitPromise;
+  voiceInitPromise = (async function(){
+    try {
+      await loadVoiceSdk();
+      var token = await fetchVoiceToken();
+      if (voiceDevice){ try { voiceDevice.destroy(); } catch(e){} voiceDevice = null; }
+      var device = new Twilio.Device(token, {
+        codecPreferences: [Twilio.Device.Codec.Opus, Twilio.Device.Codec.PCMU],
+        logLevel: 1
+      });
+      voiceDevice = device;
+      device.on("registered", function(){ voiceReady = true; });
+      device.on("unregistered", function(){ voiceReady = false; });
+      device.on("error", function(err){
+        voiceReady = false;
+        if (activeCall) endCallUi("Call error");
+      });
+      device.on("tokenWillExpire", async function(){
+        try { device.updateToken(await fetchVoiceToken()); } catch(e){}
+      });
+      device.on("incoming", function(call){ onIncomingCall(call); });
+      await device.register();
+      voiceReady = true;
+      return true;
+    } catch(e){
+      voiceReady = false;
+      return false;
+    } finally {
+      voiceInitPromise = null;
+    }
+  })();
+  return voiceInitPromise;
+}
+function destroyVoice(){
+  if (activeCall){ try { activeCall.disconnect(); } catch(e){} activeCall = null; }
+  if (voiceDevice){ try { voiceDevice.destroy(); } catch(e){} voiceDevice = null; }
+  voiceReady = false;
+  hideCallUi();
+}
+function showCallUi(name, num, state){
+  document.getElementById("callName").textContent = name || num || "Call";
+  document.getElementById("callNum").textContent = (name && num) ? num : "";
+  document.getElementById("callState").textContent = state || "";
+  document.getElementById("callWrap").classList.remove("hidden");
+}
+function setCallState(state){
+  document.getElementById("callState").textContent = state || "";
+}
+function hideCallUi(){
+  document.getElementById("callWrap").classList.add("hidden");
+  document.getElementById("callAnswerBtn").classList.add("hidden");
+  document.getElementById("callMuteBtn").classList.add("hidden");
+  document.getElementById("callHangBtn").textContent = "Hang up";
+  if (callTimerId){ clearInterval(callTimerId); callTimerId = null; }
+}
+function startCallTimer(){
+  callStartedAt = Date.now();
+  if (callTimerId) clearInterval(callTimerId);
+  function tick(){
+    var s = Math.floor((Date.now() - callStartedAt) / 1000);
+    var m = Math.floor(s / 60);
+    var r = s % 60;
+    setCallState("On call " + m + ":" + (r < 10 ? "0" : "") + r);
+  }
+  tick();
+  callTimerId = setInterval(tick, 1000);
+}
+function endCallUi(message){
+  activeCall = null;
+  callMuted = false;
+  var muteBtn = document.getElementById("callMuteBtn");
+  muteBtn.textContent = "Mute";
+  if (message){
+    setCallState(message);
+    document.getElementById("callAnswerBtn").classList.add("hidden");
+    document.getElementById("callMuteBtn").classList.add("hidden");
+    document.getElementById("callHangBtn").textContent = "Close";
+    if (callTimerId){ clearInterval(callTimerId); callTimerId = null; }
+    setTimeout(function(){ if (!activeCall) hideCallUi(); }, 2500);
+  } else {
+    hideCallUi();
+  }
+  loadReplies();
+}
+function wireCall(call){
+  activeCall = call;
+  call.on("accept", function(){
+    document.getElementById("callAnswerBtn").classList.add("hidden");
+    document.getElementById("callMuteBtn").classList.remove("hidden");
+    document.getElementById("callHangBtn").textContent = "Hang up";
+    startCallTimer();
+  });
+  call.on("disconnect", function(){ endCallUi("Call ended"); });
+  call.on("cancel", function(){ endCallUi("Call cancelled"); });
+  call.on("reject", function(){ endCallUi("Call declined"); });
+  call.on("error", function(){ endCallUi("Call error"); });
+}
+function onIncomingCall(call){
+  if (activeCall){ try { call.reject(); } catch(e){} return; }
+  var from = (call.parameters && call.parameters.From) || "";
+  var th = null;
+  for (var i = 0; i < THREADS.length; i++){
+    var d = String(THREADS[i].phone || "").replace(/\D/g, "");
+    var f = String(from).replace(/\D/g, "");
+    if (d && f && d.slice(-10) === f.slice(-10)){ th = THREADS[i]; break; }
+  }
+  showCallUi(th ? th.name : "", from, "Incoming call");
+  document.getElementById("callAnswerBtn").classList.remove("hidden");
+  document.getElementById("callMuteBtn").classList.add("hidden");
+  document.getElementById("callHangBtn").textContent = "Decline";
+  wireCall(call);
+}
+async function ensureMic(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+  try {
+    var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach(function(t){ t.stop(); });
+    return true;
+  } catch(e){ return false; }
+}
 var callStarting = false;
-async function startBridgeCall(to, name, btn, stat){
-  if (callStarting) return;
+async function startPageCall(to, name, btn, stat){
+  if (callStarting || activeCall) return;
   function fail(m){ stat.textContent = m; stat.classList.add("err"); stat.classList.remove("hidden"); }
   stat.textContent = "";
   stat.classList.remove("err");
-  if (String(to || "").replace(/\D/g, "").length < 10){ fail("Enter a phone number"); return; }
+  var digits = String(to || "").replace(/\D/g, "");
+  if (digits.length < 10){ fail("Enter a phone number"); return; }
   if (textConfigured !== true){ fail("Texting not set up yet"); return; }
   if (!textKey()){ fail("Texting locked"); return; }
   callStarting = true;
   btn.disabled = true;
   btn.textContent = "Calling";
-  var j = null, status = 0;
+  showCallUi(name || "", to, "Connecting");
+  var ok = await initVoice();
+  if (!ok || !voiceDevice){
+    callStarting = false;
+    btn.disabled = false;
+    btn.textContent = "Call";
+    hideCallUi();
+    fail("Calling not ready. Try again.");
+    return;
+  }
+  if (!(await ensureMic())){
+    callStarting = false;
+    btn.disabled = false;
+    btn.textContent = "Call";
+    hideCallUi();
+    fail("Microphone is blocked. Allow microphone access for this page, then tap Call again.");
+    return;
+  }
   try {
-    var r = await fetch(TEXT_API + "/call", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Text-Key": textKey() },
-      body: JSON.stringify({ to: to, name: name || "" })
-    });
-    status = r.status;
-    j = await r.json().catch(function(){ return null; });
-  } catch(e){ j = null; }
+    var e164 = digits.length === 10 ? "+1" + digits : "+" + digits;
+    var call = await voiceDevice.connect({ params: { To: e164, name: name || "" } });
+    wireCall(call);
+    setCallState("Ringing");
+    stat.textContent = "Calling in this page.";
+    stat.classList.remove("hidden");
+  } catch(e){
+    hideCallUi();
+    fail("Call failed");
+  }
   callStarting = false;
   btn.disabled = false;
   btn.textContent = "Call";
-  if (j && j.ok){
-    stat.textContent = "Calling your phone first. Pick up to connect.";
-    stat.classList.remove("hidden");
-  } else if (status === 401){
-    fail("Texting locked");
-  } else if (j && j.error === "not configured"){
-    fail("Texting not set up yet");
-  } else {
-    fail((j && j.error) ? j.error : "Call failed");
-  }
 }
 document.getElementById("threadCallBtn").addEventListener("click", function(){
   var th = THREADS[curThread];
   if (!th) return;
   callStatusKey = th.key;
-  startBridgeCall(th.phone || "", th.name || "", this, document.getElementById("threadCallStatus"));
+  startPageCall(th.phone || "", th.name || "", this, document.getElementById("threadCallStatus"));
 });
 document.getElementById("ownCallBtn").addEventListener("click", function(){
   var phoneInp = document.getElementById("ownPhone");
@@ -1419,7 +1605,29 @@ document.getElementById("ownCallBtn").addEventListener("click", function(){
     phoneInp.focus();
     return;
   }
-  startBridgeCall(phone, document.getElementById("ownName").value.trim(), this, document.getElementById("ownSendStatus"));
+  startPageCall(phone, document.getElementById("ownName").value.trim(), this, document.getElementById("ownSendStatus"));
+});
+document.getElementById("callAnswerBtn").addEventListener("click", async function(){
+  if (!activeCall) return;
+  if (!(await ensureMic())){
+    setCallState("Microphone is blocked. Allow microphone access for this page.");
+    return;
+  }
+  try { activeCall.accept(); } catch(e){ endCallUi("Call error"); }
+});
+document.getElementById("callHangBtn").addEventListener("click", function(){
+  if (!activeCall){ hideCallUi(); return; }
+  var call = activeCall;
+  try {
+    if (call.status && call.status() === "pending") call.reject();
+    else call.disconnect();
+  } catch(e){ endCallUi("Call ended"); }
+});
+document.getElementById("callMuteBtn").addEventListener("click", function(){
+  if (!activeCall) return;
+  callMuted = !callMuted;
+  try { activeCall.mute(callMuted); } catch(e){}
+  this.textContent = callMuted ? "Unmute" : "Mute";
 });
 
 /* View switching */
@@ -2128,10 +2336,12 @@ function enterApp(){
   showView("homeView");
   refreshNotifBtn();
   subscribePush(false);
+  initVoice();
   bootData();
 }
 function signOut(silent){
   authed = false;
+  destroyVoice();
   try { localStorage.removeItem(TKEY_LS); } catch(e){}
   var inp = document.getElementById("loginPass");
   if (inp) inp.value = "";
