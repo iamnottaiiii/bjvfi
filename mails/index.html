@@ -244,7 +244,7 @@
      thread card), in the reader's deeper shade. Three stacked fills
      (main, card, body box) read as a box in a box and are not the
      design. Layout and padding are unchanged; only the fill is gone. */
-  .reader-card{background:transparent;border-radius:var(--radius);padding:24px 22px}
+  .reader-card{background:transparent;border-radius:var(--radius);padding:24px 0}
   .reader-subject{font-size:23px;line-height:1.25;font-weight:700;letter-spacing:-.02em;margin:0 0 20px}
   .reader-from{display:flex;gap:12px;align-items:center}
   .reader-from .ava{width:48px;height:48px;font-size:18px;flex:0 0 48px}
@@ -334,6 +334,17 @@
   .inline-photo-loading{display:flex;align-items:center;justify-content:center;width:120px;height:88px;border-radius:14px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);margin:8px 0}
   .inline-photo-loading .spin-svg{width:26px;height:26px}
   .reader-body img.inline-photo{max-width:100%;height:auto;border-radius:14px;display:block;margin:10px 0}
+  /* Structured marketing mail (2026-12-14): a table row of small
+     linked icons (the social row) stays a row at icon size instead
+     of stacking full-width, and an image beside its link reads as
+     the row it was written as. A wide, short linked image is a
+     button: its words show as a tappable pill, never an empty slab. */
+  .reader-body .img-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+  .reader-body .img-row img.inline-photo{margin:0;border-radius:10px}
+  .reader-body .img-link-row{display:flex;gap:14px;align-items:center;margin:12px 0}
+  .reader-body .img-link-row img.inline-photo{margin:0;flex:0 0 auto}
+  .reader-body .img-link-row p{margin:0;min-width:0}
+  .reader-body .r-btn-link{display:inline-block;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border-radius:999px;box-shadow:var(--shadow);padding:12px 20px;margin:10px 0;font-weight:700}
   /* download tiles: a file the display cannot show (a type with no
      viewer, a photo past the display caps, an inline photo the browser
      cannot render) is a download, never a dead tile */
@@ -703,7 +714,8 @@ html[data-theme="light"] .foot-dots{color:#fff}
 .msg-footer{font-size:.85em;line-height:1.45}
 .msg-footer p{margin:0 0 .55em}
 .msg-footer .r-head{font-size:1.05em}
-.msg-footer img.inline-photo{max-height:52px;width:auto;max-width:70%;border-radius:8px;margin:6px 0}
+.msg-footer>img.inline-photo{max-height:52px;width:auto !important;max-width:70%;border-radius:8px;margin:6px 0}
+.msg-footer .img-row img.inline-photo{width:40px !important;height:40px;object-fit:contain}
 /* Structure kept from the sender's HTML, in our typography:
    headings visibly headings, list items on their own lines. */
 .reader-body .r-head{font-weight:800;line-height:1.35;color:var(--ink)}
@@ -4141,7 +4153,22 @@ function imgInfo(im){
   if(w==='0'||w==='1'||h==='0'||h==='1') return null;
   var src=im.getAttribute('src')||'';
   if(!src) return null;
-  return {src:src, alt:im.getAttribute('alt')||''};
+  /* The size the sender declared is part of the structure: a 52px
+     social icon or an 80px feature image must not render at its
+     retina file size, and a 600px table's hero scales down to the
+     reader instead of dragging it wider. Inline style sizes count
+     the same as width and height attributes. A wrapping link rides
+     along too, so a linked icon or button image stays tappable. */
+  function px(v){
+    var m=String(v||'').match(/^(\d+(?:\.\d+)?)(px)?$/i);
+    return m?Math.round(parseFloat(m[1])):0;
+  }
+  var style=im.getAttribute('style')||'';
+  var sw=style.match(/(?:^|;)\s*width\s*:\s*(\d+(?:\.\d+)?)px/i);
+  var sh=style.match(/(?:^|;)\s*height\s*:\s*(\d+(?:\.\d+)?)px/i);
+  var href=im.getAttribute('data-reader-href')||'';
+  if(!/^(https?:|mailto:)/i.test(href)) href='';
+  return {src:src, alt:im.getAttribute('alt')||'', w:px(w)||(sw?Math.round(parseFloat(sw[1])):0), h:px(h)||(sh?Math.round(parseFloat(sh[1])):0), href:href};
 }
 var BLOCK_TAGS={ADDRESS:1,ARTICLE:1,ASIDE:1,BLOCKQUOTE:1,CAPTION:1,DD:1,DETAILS:1,DIV:1,DL:1,DT:1,FIELDSET:1,FIGCAPTION:1,FIGURE:1,FOOTER:1,FORM:1,H1:1,H2:1,H3:1,H4:1,H5:1,H6:1,HEADER:1,HR:1,LI:1,MAIN:1,NAV:1,OL:1,P:1,PRE:1,SECTION:1,SUMMARY:1,TABLE:1,TBODY:1,TFOOT:1,THEAD:1,TR:1,UL:1};
 var SKIP_TAGS={SCRIPT:1,STYLE:1,NOSCRIPT:1,TEMPLATE:1,HEAD:1,SVG:1};
@@ -4154,7 +4181,12 @@ function htmlToText(html, tokenMode){
        image survives as an image and no link token swallows it. */
     var anchors0=d.querySelectorAll('a');
     for(var u=0;u<anchors0.length;u++){
-      if(anchors0[u].querySelector('img')) anchors0[u].replaceWith.apply(anchors0[u], Array.prototype.slice.call(anchors0[u].childNodes));
+      var wrapped=anchors0[u].querySelectorAll('img');
+      if(wrapped.length){
+        var ahref=anchors0[u].getAttribute('href')||'';
+        for(var wi=0;wi<wrapped.length;wi++) wrapped[wi].setAttribute('data-reader-href', ahref);
+        anchors0[u].replaceWith.apply(anchors0[u], Array.prototype.slice.call(anchors0[u].childNodes));
+      }
     }
   }
   var paras=[], cur='';
@@ -4346,27 +4378,71 @@ function blocksHtml(blocks, m, links, footerAt){
   var used={}, bh='';
   if(!links) links=m.bodyLinks||[];
   m._inlAtts=[];
-  blocks.forEach(function(b, bIdx){
+  function imgHtml(b){
+    var im=b.img;
+    /* A wide, short bar with no words is decoration (a header rule,
+       a spacer slab), not content: it does not render as an empty
+       colored slab across the reader. */
+    if(!(im.alt||'').trim() && im.w>=240 && im.h>0 && im.h<=40 && im.w/im.h>=8) return '';
+    /* A wide, short linked image with words is a button: the words
+       show as a tappable pill in our design instead of the sender's
+       empty-looking bar. */
+    if(im.href && (im.alt||'').trim() && im.w>=240 && im.h>0 && im.h<=90 && im.w/im.h>=4){
+      return '<a class="r-btn-link" href="'+escAttr(im.href)+'" target="_blank" rel="noopener noreferrer">'+esc(im.alt.trim())+'</a>';
+    }
+    var r=resolveInlineAtt(im, m, used);
+    var idx=m._inlAtts.length;
+    m._inlAtts.push(r.a||null);
+    if(r.src){
+      var style=im.w?(' style="width:'+im.w+'px"'):'';
+      var tag='<img class="inline-photo" src="'+escAttr(r.src)+'" alt="'+escAttr(im.alt||'')+'" loading="lazy" data-inl="'+idx+'"'+style+'>';
+      if(im.href) tag='<a href="'+escAttr(im.href)+'" target="_blank" rel="noopener noreferrer" aria-label="'+escAttr(im.alt||'Open link')+'">'+tag+'</a>';
+      return tag;
+    }
+    if(r.a && attDownloadable(m, r.a)){
+      return '<button class="dl-tile" data-dltile="'+idx+'" aria-label="Download '+esc(r.a.name)+'">'+dlTileInner(r.a, (r.a.meta||'')+' · Download')+'</button>';
+    }
+    if(r.a && attOverCap(m, r.a)){
+      return '<div class="dl-note">'+dlTileInner(r.a, (r.a.meta||'')+' · Over the '+dlLimitText(m)+' download limit')+'</div>';
+    }
+    return '';
+  }
+  function isSmallIcon(b){ return !!(b && b.img && b.img.w>0 && b.img.w<=72); }
+  for(var bIdx=0;bIdx<blocks.length;bIdx++){
     if(footerAt!=null && footerAt>=0 && bIdx===footerAt){
       bh+=footDotsHtml()+'<div class="msg-footer" hidden>';
+    }
+    var b=blocks[bIdx];
+    /* A run of small icons is one row in the sender's table (the
+       social row): it stays a row at icon size, never a stack. The
+       run never crosses the footer boundary. */
+    if(isSmallIcon(b)){
+      var runEnd=bIdx;
+      while(runEnd+1<blocks.length && isSmallIcon(blocks[runEnd+1]) && runEnd+1!==footerAt) runEnd++;
+      if(runEnd>bIdx){
+        bh+='<div class="img-row">';
+        for(var ri=bIdx;ri<=runEnd;ri++) bh+=imgHtml(blocks[ri]);
+        bh+='</div>';
+        bIdx=runEnd;
+        continue;
+      }
+    }
+    /* An image beside a lone link is one table row: image and link
+       sit side by side at the image's declared size. */
+    var next=blocks[bIdx+1];
+    if(b.img && b.img.w>0 && b.img.w<=120 && next && next.text && bIdx+1!==footerAt && /^\u0001LINK\d+\u0001$/.test(next.text.trim())){
+      bh+='<div class="img-link-row">'+imgHtml(b)+'<p>'+renderBlockText(next.text.trim(), links)+'</p></div>';
+      bIdx++;
+      continue;
     }
     if(b.text){
       var cls=b.h?(' class="r-head r-head-'+b.h+'"'):(b.li?' class="r-li"':'');
       bh+='<p'+cls+'>'+renderBlockText(b.text, links)+'</p>';
     }
     else if(b.img){
-      var r=resolveInlineAtt(b.img, m, used);
-      var idx=m._inlAtts.length;
-      m._inlAtts.push(r.a||null);
-      if(r.src){
-        bh+='<img class="inline-photo" src="'+escAttr(r.src)+'" alt="'+escAttr(b.img.alt||'')+'" loading="lazy" data-inl="'+idx+'">';
-      } else if(r.a && attDownloadable(m, r.a)){
-        bh+='<button class="dl-tile" data-dltile="'+idx+'" aria-label="Download '+esc(r.a.name)+'">'+dlTileInner(r.a, (r.a.meta||'')+' · Download')+'</button>';
-      } else if(r.a && attOverCap(m, r.a)){
-        bh+='<div class="dl-note">'+dlTileInner(r.a, (r.a.meta||'')+' · Over the '+dlLimitText(m)+' download limit')+'</div>';
-      }
+      bh+=imgHtml(b);
     }
-  });
+  }
   if(footerAt!=null && footerAt>=0 && footerAt<blocks.length) bh+='</div>';
   return bh;
 }
