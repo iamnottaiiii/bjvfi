@@ -16,7 +16,12 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const client of list) {
-        if (client.url.indexOf("/database") !== -1 && "focus" in client) return client.focus();
+        if (client.url.indexOf("/database") !== -1 && "focus" in client) {
+          return client.focus().then((c) => {
+            const target2 = c || client;
+            if (target2 && target2.postMessage) target2.postMessage({ type: "reply-notification" });
+          });
+        }
       }
       if (clients.openWindow) return clients.openWindow(target);
     })

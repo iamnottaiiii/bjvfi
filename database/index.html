@@ -864,6 +864,21 @@ async function loadReplies(){
     if (curThread >= 0 && THREADS[curThread]) renderThread();
   } catch(e){}
 }
+/* A reply that lands while the page sits open or in the background
+   shows up on its own: refresh when the page becomes visible, when
+   it regains focus, and when a reply notification is tapped. */
+function refreshRepliesIfReady(){
+  if (textConfigured && textKey()) loadReplies();
+}
+document.addEventListener("visibilitychange", function(){
+  if (document.visibilityState === "visible") refreshRepliesIfReady();
+});
+window.addEventListener("focus", refreshRepliesIfReady);
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("message", function(e){
+    if (e.data && e.data.type === "reply-notification") refreshRepliesIfReady();
+  });
+}
 
 /* Conversations: built only from real replies the Worker returns.
    A reply matched to a sent business (slug present) opens its thread with
